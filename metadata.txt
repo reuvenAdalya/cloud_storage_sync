@@ -1,0 +1,18 @@
+[general]
+name=R2 Spatial Sync
+qgisMinimumVersion=3.44
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Convert selected layers to FlatGeobuf / Cloud-Optimized GeoTIFF and sync them to an S3-compatible (Cloudflare R2) static server as live, streamable layers. Generates a cloud-linked QLR and a CSV manifest.
+about=Select layers from the project tree, external files, or a folder; the plugin reprojects (optional) and converts vectors to FlatGeobuf (with spatial index) and rasters to COG, mirrors the layer-tree group structure into server folders, uploads everything to an R2 / S3 bucket, and produces a QLR connection file (pointing at /vsicurl/ remote sources) plus a CSV manifest. Optional full mirror (delete remote files that are no longer part of the upload). Requires the python "boto3" package inside the QGIS environment.
+version=0.1.0
+author=Generated with Claude
+email=you@example.com
+tracker=https://example.com/issues
+repository=https://example.com/repo
+experimental=True
+deprecated=False
+hasProcessingProvider=no
+tags=cloud,r2,s3,cog,cloud optimized geotiff,flatgeobuf,fgb,sync,vsicurl,streaming,publish
+category=Web
+icon=icon.svg

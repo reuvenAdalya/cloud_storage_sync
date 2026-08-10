@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect x="2" y="2" width="60" height="60" rx="10" fill="#1f6feb"/>
+  <path d="M20 40c-5 0-9-4-9-9s4-9 9-9c1-6 6-10 12-10 5 0 10 3 11 8 5 0 9 4 9 9s-4 9-9 9H20z"
+        fill="#ffffff" opacity="0.95"/>
+  <g fill="none" stroke="#1f6feb" stroke-width="2.4" stroke-linecap="round">
+    <path d="M32 34v14"/>
+    <path d="M32 48l-5-5"/>
+    <path d="M32 48l5-5"/>
+  </g>
+</svg>
