@@ -59,6 +59,25 @@ def _load_local_layer(job, work_dir):
     return layer if layer.isValid() else None
 
 
+def _copy_style(src_layer, dst_layer):
+    """Copy symbology/labeling from src onto dst WITHOUT touching CRS/datasource.
+
+    Used when a project layer was reprojected: the QLR entry is built from the
+    converted file (which carries the correct NEW CRS), but we still want the
+    user's original symbology. QgsMapLayerStyle captures only the render style,
+    so dst keeps its own (correct) CRS and data source.
+    """
+    try:
+        from qgis.core import QgsMapLayerStyle
+        style = QgsMapLayerStyle()
+        style.readFromLayer(src_layer)
+        if style.isValid():
+            style.writeToLayer(dst_layer)
+    except Exception:
+        # Styling is best-effort; a failure here must never abort the QLR.
+        pass
+
+
 def _extract_layer_records(xml_root):
     """Walk a QLR XML tree and return per-layer records keyed by datasource.
 
@@ -271,11 +290,16 @@ def merge_qlr_files(existing_qlr_path, new_qlr_path, out_path,
     return len(used_urls)
 
 
-def build_qlr(jobs, base_public_url, prefix, out_path, work_dir):
+def build_qlr(jobs, base_public_url, prefix, out_path, work_dir,
+              target_crs=None):
     """Create the QLR at out_path. Returns the number of layers written.
 
     work_dir: the folder where local converted files (FGB / COG) live; used to
     load layers for any job that has no live QgsMapLayer in the project.
+    target_crs: when set (reprojection was applied), project layers are taken
+    from the converted file — which carries the new CRS — with the project
+    layer's symbology copied onto it, so the QLR declares the correct CRS
+    instead of the layer's original one.
     """
     project = QgsProject.instance()
 
@@ -290,8 +314,24 @@ def build_qlr(jobs, base_public_url, prefix, out_path, work_dir):
 
     for job in jobs:
         layer = None
-        if job.layer_id:
-            layer = project.mapLayer(job.layer_id)
+        proj_layer = project.mapLayer(job.layer_id) if job.layer_id else None
+
+        if proj_layer is not None and target_crs:
+            # Reprojection: the live project layer still carries its OLD CRS,
+            # but the uploaded file was written in target_crs. Exporting the
+            # live layer would declare the wrong CRS for the new data, so build
+            # from the converted file (correct CRS) and copy the symbology over.
+            converted = _load_local_layer(job, work_dir)
+            if converted is not None:
+                _copy_style(proj_layer, converted)
+                layer = converted
+                keep_alive.append(layer)
+
+        if layer is None and proj_layer is not None:
+            # No reprojection (or converted file missing): the live layer keeps
+            # full native symbology and already has the correct CRS.
+            layer = proj_layer
+
         if layer is None:
             # External / folder source — load the locally-converted file so it
             # gets a fresh default symbology.

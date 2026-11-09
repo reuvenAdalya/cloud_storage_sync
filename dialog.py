@@ -1407,6 +1407,7 @@ class R2SyncDialog(QDialog):
 
         # keep state for later stages
         self._jobs = jobs
+        self._target_crs = target_crs   # used when rebuilding the QLR (CRS fix)
         self._mirror_requested = self.cb_mirror.isChecked()
         self._uploaded = []
         self._deleted = []
@@ -1506,7 +1507,8 @@ class R2SyncDialog(QDialog):
             self.status_lbl.setText("Building this-run QLR...")
             n = qlr_builder.build_qlr(
                 self._jobs, public, prefix,
-                this_run_qlr_path, self._work_dir)
+                this_run_qlr_path, self._work_dir,
+                target_crs=getattr(self, "_target_crs", None))
             if n > 0:
                 this_run_qlr_built = True
                 self._append_log(f"This-run QLR built with {n} layer(s).")
