@@ -105,13 +105,30 @@ def _decode_source(layer):
     return None, None
 
 
+class LayerUnavailable(Exception):
+    """A layer could not be read / exported (invalid or offline source)."""
+
+
 def _materialize_vector(layer, tmp_dir):
     """Write a non file-based vector layer (PostGIS / WFS / memory / virtual /
     filtered) to a temporary GeoPackage that GDAL can then translate to FGB.
 
     Honours the layer's current feature subset filter and field setup.
     Returns (path, sublayer_name).
+
+    Raises LayerUnavailable with a human-readable reason if the layer is
+    invalid or the export produces no file — e.g. when the data source lives
+    on a cloud / network drive that is offline. This prevents handing a
+    non-existent path to the converter, which would otherwise fail later with
+    a cryptic "No such file or directory".
     """
+    if not layer.isValid():
+        raise LayerUnavailable(
+            "its data source could not be read — the layer is invalid "
+            "(often a cloud/network drive, e.g. Google Shared Drive, that is "
+            "offline or not synced locally). Open the source file so it is "
+            "available, then sync again.")
+
     safe = sanitize_name(layer.name())
     out = os.path.join(tmp_dir, f"{safe}_{layer.id()[:8]}.gpkg")
     options = QgsVectorFileWriter.SaveVectorOptions()
@@ -120,7 +137,21 @@ def _materialize_vector(layer, tmp_dir):
     options.fileEncoding = "UTF-8"
     ctx = (QgsProject.instance().transformContext()
            if QgsProject.instance() else QgsCoordinateTransformContext())
-    QgsVectorFileWriter.writeAsVectorFormatV3(layer, out, ctx, options)
+    res = QgsVectorFileWriter.writeAsVectorFormatV3(layer, out, ctx, options)
+
+    # writeAsVectorFormatV3 returns (errorCode, errorMessage, newFile, newLayer)
+    # and does NOT raise on failure — the code must be checked explicitly.
+    err_code = res[0] if isinstance(res, (tuple, list)) else res
+    err_msg = (res[1] if isinstance(res, (tuple, list)) and len(res) > 1
+               else "") or ""
+    if err_code != QgsVectorFileWriter.NoError or not os.path.exists(out):
+        detail = f" (writer error {err_code}" + (
+            f": {err_msg}" if err_msg else "") + ")"
+        raise LayerUnavailable(
+            "it could not be exported to a temporary file" + detail +
+            ". The data source may be offline (e.g. a Google Shared Drive "
+            "that is not synced locally) or otherwise unreadable. Open the "
+            "source so it is available, then sync again.")
     return out, safe
 
 
@@ -146,25 +177,27 @@ def _job_for_map_layer(layer, group_parts, tmp_dir):
             # Non file-based vector — materialize to a temp GPKG first.
             try:
                 path, sub = _materialize_vector(layer, tmp_dir)
-            except Exception:
-                return None
+            except LayerUnavailable as exc:
+                return None, f"Skipped — {exc}"
+            except Exception as exc:
+                return None, f"Skipped — could not export layer ({exc})."
             job = SyncJob(layer.name(), "vector", path, sub, group_parts,
                           layer.id())
             job.temp_to_cleanup = path
-            return job
+            return job, None
         return SyncJob(layer.name(), "vector", path, sub, group_parts,
-                       layer.id())
+                       layer.id()), None
 
     if layer.type() == QgsMapLayer.RasterLayer:
         path, _ = _decode_source(layer)
         if path is None:
             # WMS / WMTS / XYZ rasters — exporting needs explicit extent &
             # resolution, which this plugin does not collect. Skip.
-            return None
+            return None, _skip_reason(layer)
         return SyncJob(layer.name(), "raster", path, None, group_parts,
-                       layer.id())
+                       layer.id()), None
 
-    return None
+    return None, None
 
 
 # --------------------------------------------------------------------------
@@ -234,9 +267,9 @@ def collect_from_tree_nodes(checked_layer_ids, tmp_dir):
             layer = node.layer()
             if layer is None or layer.id() not in checked_layer_ids:
                 return
-            job = _job_for_map_layer(layer, list(parents), tmp_dir)
+            job, reason = _job_for_map_layer(layer, list(parents), tmp_dir)
             if job is None:
-                skipped.append((layer.name(), _skip_reason(layer)))
+                skipped.append((layer.name(), reason or _skip_reason(layer)))
             else:
                 jobs.append(job)
 
