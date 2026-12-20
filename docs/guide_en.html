@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>R2 Spatial Sync: setup and user guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main>
+
+<nav class="lang"><span>English</span> <a href="guide_he.html" lang="he" onclick="this.hash = location.hash">עברית</a></nav>
+
+<header>
+  <p class="eyebrow">R2 Spatial Sync · Setup and user guide</p>
+  <h1>Publish QGIS layers <em>to the cloud</em>, and keep their versions.</h1>
+  <p class="lede">Chapter I takes you from a new Cloudflare account to a bucket
+  that is ready for use. Chapter II explains how to publish layers from QGIS
+  into a catalog, update them, and share them.</p>
+  <dl class="toc">
+    <dt>I</dt> <dd><a href="#chapter-1">Setting up Cloudflare R2</a></dd>
+    <dt>II</dt> <dd><a href="#chapter-2">Using the plugin</a></dd>
+  </dl>
+</header>
+
+<!-- ============================ CHAPTER I ============================ -->
+<div class="part" id="chapter-1">
+  <p class="part-marker">Chapter I</p>
+  <h1>Setting up <em>Cloudflare R2</em></h1>
+  <p class="lede">You do this once. If you already have a bucket with public
+  access and an API token, go to <a href="#mapping">step 7</a>.</p>
+  <dl class="toc">
+    <dt>1</dt> <dd><a href="#account">Create a Cloudflare account</a></dd>
+    <dt>2</dt> <dd><a href="#payment">Add a payment method</a></dd>
+    <dt>3</dt> <dd><a href="#alerts">Turn on a budget alert</a></dd>
+    <dt>4</dt> <dd><a href="#bucket">Create a bucket</a></dd>
+    <dt>5</dt> <dd><a href="#public">Enable public access</a></dd>
+    <dt>6</dt> <dd><a href="#token">Create an API token</a></dd>
+    <dt>7</dt> <dd><a href="#mapping">Enter the values in the plugin</a></dd>
+  </dl>
+</div>
+
+<section id="account">
+  <div class="step-head"><span class="step-num">Step <strong>1</strong></span><h2>Create a Cloudflare account</h2></div>
+  <div class="step-body">
+    <p>Sign up at <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com/sign-up</a>
+    and confirm the email that Cloudflare sends you. Then open
+    <span class="path">R2 object storage</span> in the side menu of the
+    dashboard.</p>
+  </div>
+</section>
+
+<section id="payment">
+  <div class="step-head"><span class="step-num">Step <strong>2</strong></span><h2>Add a payment method</h2></div>
+  <div class="step-body">
+    <p>R2 has a permanent free tier, but Cloudflare asks for a payment method
+    before you can use it. You pay only for what goes beyond these monthly
+    amounts:</p>
+    <div class="rows">
+      <div class="row"><div>Storage</div><div><strong>10 GB</strong> on average over the month.</div></div>
+      <div class="row"><div>Writing and listing</div><div><strong>1 million</strong> operations ("Class A").</div></div>
+      <div class="row"><div>Reading</div><div><strong>10 million</strong> operations ("Class B").</div></div>
+      <div class="row"><div>Downloads</div><div>Traffic out of R2 is free, in any amount.</div></div>
+    </div>
+    <p>Beyond the free tier, storage costs less than 2 US cents per GB per
+    month. Prices change, so check
+    <a href="https://developers.cloudflare.com/r2/pricing/" target="_blank" rel="noopener">Cloudflare's price list</a>.
+    Every version that you keep in a catalog takes storage.</p>
+  </div>
+</section>
+
+<section id="alerts">
+  <div class="step-head"><span class="step-num">Step <strong>3</strong></span><h2>Turn on a budget alert</h2></div>
+  <div class="step-body">
+    <ol>
+      <li>Go to <span class="path">Manage Account &gt; Billing &gt; Billable Usage</span>.</li>
+      <li>Select <span class="ui">Create budget alert</span>.</li>
+      <li>Give it a name, a threshold in US dollars, and the email addresses to
+      notify. If you expect to stay in the free tier, 1 dollar is a good
+      threshold.</li>
+      <li>Select <span class="ui">Save</span>.</li>
+    </ol>
+    <div class="note warn"><b>An alert does not stop anything</b>
+    <p>Cloudflare sends an email when the threshold is crossed. The bucket
+    keeps working and the bill can keep growing.</p></div>
+  </div>
+</section>
+
+<section id="bucket">
+  <div class="step-head"><span class="step-num">Step <strong>4</strong></span><h2>Create a bucket</h2></div>
+  <div class="step-body">
+    <p>A bucket is the storage space that holds your catalogs. One bucket can
+    hold many catalogs, so one is enough to begin with.</p>
+    <ol>
+      <li>Open <span class="path">R2 object storage</span> and select
+      <span class="ui">Create bucket</span>.</li>
+      <li>Choose a name of 3 to 63 characters: lowercase English letters,
+      digits and hyphens, for example <code>my-gis-layers</code>. It cannot
+      start or end with a hyphen.</li>
+      <li>Leave the location on automatic and the storage class on Standard.
+      The free tier covers Standard only.</li>
+      <li>Select <span class="ui">Create bucket</span>.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="public">
+  <div class="step-head"><span class="step-num">Step <strong>5</strong></span><h2>Enable public access</h2></div>
+  <div class="step-body">
+    <p>A new bucket is private. QGIS reads the layers straight from their web
+    address, so the bucket needs a public one.</p>
+    <ol>
+      <li>Open the bucket and select <span class="ui">Settings</span>.</li>
+      <li>Under <span class="ui">Public Development URL</span>, select
+      <span class="ui">Enable</span>.</li>
+      <li>Type <code>allow</code> to confirm, and select
+      <span class="ui">Allow</span>.</li>
+      <li>Copy the address that appears, such as
+      <code>https://pub-xxxxxxxx.r2.dev</code>. Every bucket has its own.</li>
+    </ol>
+    <div class="note warn"><b>Public means everyone</b>
+    <p>Anyone who has the address of a file can download it, without a
+    password. Do not publish data that must stay private.</p></div>
+    <div class="note"><b>r2.dev or your own domain</b>
+    <p>Cloudflare limits the rate of requests to r2.dev addresses and intends
+    them for development, not for production. For a catalog with many readers,
+    connect a domain that is managed in the same Cloudflare account:
+    <span class="path">Settings &gt; Custom Domains &gt; Add</span>.</p>
+    <p>Decide before you share the catalog. The address is written into the
+    published QLR files, and files that were already published keep the old
+    one.</p></div>
+  </div>
+</section>
+
+<section id="token">
+  <div class="step-head"><span class="step-num">Step <strong>6</strong></span><h2>Create an API token</h2></div>
+  <div class="step-body">
+    <p>The token lets the plugin write to the bucket. Readers do not need
+    one.</p>
+    <ol>
+      <li>On the <span class="path">R2 object storage</span> page, under
+      <strong>Account Details</strong>, select <span class="ui">Manage</span>
+      next to <strong>API Tokens</strong>.</li>
+      <li>Select <span class="ui">Create Account API token</span>.</li>
+      <li>Under Permissions choose <span class="ui">Object Read &amp; Write</span>.
+      The plugin uploads, updates and deletes files.</li>
+      <li>Limit the token to the bucket you created. This is safer than access
+      to the whole account.</li>
+      <li>Create the token. The next page shows the
+      <strong>Access Key ID</strong>, the <strong>Secret Access Key</strong> and
+      the address of the S3 API.</li>
+    </ol>
+    <div class="note warn"><b>Copy the secret key now</b>
+    <p>Cloudflare shows it only once. If you lose it, create a new
+    token.</p></div>
+  </div>
+</section>
+
+<section id="mapping">
+  <div class="step-head"><span class="step-num">Step <strong>7</strong></span><h2>Enter the values in the plugin</h2></div>
+  <div class="step-body">
+    <p>If the plugin is not installed yet, see <a href="#install">Install the
+    plugin</a>. In the <span class="ui">Settings</span> tab:</p>
+    <div class="rows">
+      <div class="row"><div><span class="ui">R2_ENDPOINT</span></div><div>
+        <p>The S3 API address from step 6:
+        <code>https://&lt;account-id&gt;.r2.cloudflarestorage.com</code>, without the
+        name of the bucket.</p>
+        <p>A bucket that was created in the EU jurisdiction has another one:
+        <code>https://&lt;account-id&gt;.eu.r2.cloudflarestorage.com</code>.</p></div></div>
+      <div class="row"><div><span class="ui">AWS_ACCESS_KEY_ID</span></div><div>The Access Key ID from step 6.</div></div>
+      <div class="row"><div><span class="ui">AWS_SECRET_ACCESS_KEY</span></div><div>The Secret Access Key from step 6.</div></div>
+      <div class="row"><div><span class="ui">AWS_DEFAULT_REGION</span></div><div><code>auto</code></div></div>
+    </div>
+    <p>In the <span class="ui">Catalog</span> tab:</p>
+    <div class="rows">
+      <div class="row"><div><span class="ui">Bucket</span></div><div>The name from step 4.</div></div>
+      <div class="row"><div><span class="ui">Public URL</span></div><div>The r2.dev address from step 5, or your own domain. The plugin remembers it for every bucket.</div></div>
+    </div>
+    <p>Go back to <span class="ui">Settings</span>, press
+    <span class="ui">Save settings</span> and then
+    <span class="ui">Test connection</span>.</p>
+  </div>
+</section>
+
+<!-- ============================ CHAPTER II ============================ -->
+<div class="part" id="chapter-2">
+  <p class="part-marker">Chapter II</p>
+  <h1>Using <em>the plugin</em></h1>
+  <p class="lede">Start with the main ideas and the first publish. The other
+  sections explain every part of the window, for when you need them.</p>
+  <dl class="toc">
+    <dt>1</dt> <dd><a href="#install">Install the plugin</a></dd>
+    <dt>2</dt> <dd><a href="#ideas">The main ideas</a></dd>
+    <dt>3</dt> <dd><a href="#first">Your first publish</a></dd>
+    <dt>4</dt> <dd><a href="#destination">Destination</a></dd>
+    <dt>5</dt> <dd><a href="#layers">Layers to catalog</a></dd>
+    <dt>6</dt> <dd><a href="#publish">Publish</a></dd>
+    <dt>7</dt> <dd><a href="#published">Published in this catalog</a></dd>
+    <dt>8</dt> <dd><a href="#readers">Share the catalog</a></dd>
+    <dt>9</dt> <dd><a href="#export">Export catalog to project</a></dd>
+    <dt>10</dt> <dd><a href="#settings">Settings and help</a></dd>
+    <dt>11</dt> <dd><a href="#files">The files in the bucket</a></dd>
+    <dt>12</dt> <dd><a href="#problems">When something goes wrong</a></dd>
+  </dl>
+</div>
+
+<section id="install">
+  <div class="step-head"><span class="step-num">Part <strong>1</strong></span><h2>Install the plugin</h2></div>
+  <div class="step-body">
+    <p>You need QGIS 3.44 or later. In QGIS, open
+    <span class="path">Plugins &gt; Manage and Install Plugins &gt; Install from ZIP</span>,
+    choose the ZIP file of the plugin and press
+    <span class="ui">Install Plugin</span>.</p>
+    <p>The plugin gets a toolbar button and an entry in the
+    <span class="path">Web</span> menu. Everything it needs is included, so
+    nothing else has to be installed or downloaded.</p>
+  </div>
+</section>
+
+<section id="ideas">
+  <div class="step-head"><span class="step-num">Part <strong>2</strong></span><h2>The main ideas</h2></div>
+  <div class="step-body">
+    <div class="rows">
+      <div class="row"><div>Bucket</div><div>The storage space in Cloudflare R2. It holds one or more catalogs.</div></div>
+      <div class="row"><div>Catalog</div><div>A collection of published layers, in a folder of its own in the bucket.</div></div>
+      <div class="row"><div>Folders</div><div>The layer groups of your QGIS project become folders in the catalog. You can also put everything under a folder of your choice (the prefix).</div></div>
+      <div class="row"><div>Layer</div><div>A layer is identified by its folders and its name. Publishing a layer with the same folders and name again updates it, and does not create another one.</div></div>
+      <div class="row"><div>Version</div><div>Every publish with changed data creates a new version of the layer, with a number of its own. The latest version is the one with the highest number.</div></div>
+      <div class="row"><div>Permanent address</div><div>Every layer has one address that always gives its latest version. Every version also has an address of its own, which gives only that version.</div></div>
+      <div class="row"><div>QLR file</div><div>A QGIS file that lists layers with their addresses and styles. The catalog has one QLR with all its layers.</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="first">
+  <div class="step-head"><span class="step-num">Part <strong>3</strong></span><h2>Your first publish</h2></div>
+  <div class="step-body">
+    <ol>
+      <li>Open your project in QGIS, and open the plugin.</li>
+      <li>Fill in the <span class="ui">Settings</span> tab, once. See
+      <a href="#mapping">chapter I, step 7</a>.</li>
+      <li>In the <span class="ui">Catalog</span> tab, enter the bucket and its
+      public URL, and type a name for the new catalog.</li>
+      <li>Tick the layers that you want to publish.</li>
+      <li>Press <span class="ui">Publish and download QLR</span>, choose where to
+      save the QLR file, and confirm the new catalog.</li>
+      <li>When it is done, drag the QLR file into an empty QGIS project. The
+      layers load from the cloud, with your groups and styles.</li>
+    </ol>
+  </div>
+  <figure class="wide">
+    <a href="img/main_en.png"><img src="img/main_en.png" alt="The Catalog tab, with numbers on its five areas"></a>
+    <figcaption><strong>1</strong> Where to publish. <strong>2</strong> What to
+    publish. <strong>3</strong> The actions. <strong>4</strong> What is in the
+    catalog now. <strong>5</strong> Details of the last action.</figcaption>
+  </figure>
+</section>
+
+<section id="destination">
+  <div class="step-head"><span class="step-num">Part <strong>4</strong></span><h2>Destination</h2></div>
+  <div class="step-body">
+    <div class="rows">
+      <div class="row"><div><span class="ui">Bucket</span></div><div>The name of the bucket.</div></div>
+      <div class="row"><div><span class="ui">Public URL</span></div><div>The public address of this bucket: r2.dev or your own domain. Before uploading, the plugin checks that it works.</div></div>
+      <div class="row"><div><span class="ui">Catalog</span></div><div>Choose one of the catalogs in the bucket, or type a new name. <span class="ui">Refresh</span> reads the bucket again. A catalog cannot be created in a folder that already holds other files.</div></div>
+      <div class="row"><div><span class="ui">Catalog description</span></div><div>Optional. A short text about the catalog, stored in it. If it is the only thing that changed, the main button becomes <span class="ui">Save catalog details</span>.</div></div>
+      <div class="row"><div><span class="ui">Subfolder(s) (Prefix)</span></div><div>Optional. A folder in the catalog that all the layers go under, for example <code>transport/2026</code>. Your layer groups become folders inside it.</div></div>
+      <div class="row"><div><span class="ui">Default vector format</span></div><div>
+        <p><strong>FlatGeobuf</strong> is best for maps: QGIS reads only the part of the layer that is on the screen. <strong>GeoParquet</strong> is usually smaller and suits analysis tools.</p>
+        <p>Rasters are always published as cloud optimized GeoTIFF.</p></div></div>
+      <div class="row"><div><span class="ui">Default CRS</span></div><div>Keep each layer's own CRS, or convert all of them to one.</div></div>
+      <div class="row"><div><span class="ui">Default Versioning</span></div><div>What happens to the previous version when a layer changed: <span class="ui">Manage versions</span> keeps it, <span class="ui">Delete the previous version</span> removes it. The choice is stored in the catalog.</div></div>
+    </div>
+    <p>The line under the fields shows where the layers will be stored.</p>
+  </div>
+</section>
+
+<section id="layers">
+  <div class="step-head"><span class="step-num">Part <strong>5</strong></span><h2>Layers to catalog</h2></div>
+  <div class="step-body">
+    <p>The table shows the layers and groups of the open project. At first, the
+    local layers that are visible on the map are ticked.</p>
+    <h3>The columns</h3>
+    <p>Click a format, a CRS or a versioning to change it for one layer. Click
+    it in the row of a group to change the whole group, or select several layers
+    and right-click. Your own choices appear in bold.</p>
+    <div class="rows">
+      <div class="row"><div><span class="ui">Format</span></div><div>Can be chosen until the first publish. After that a layer keeps its format in every version. To change it, publish the layer under another name.</div></div>
+      <div class="row"><div><span class="ui">CRS</span></div><div>"as is" keeps the CRS of the layer.</div></div>
+      <div class="row"><div><span class="ui">Versioning</span></div><div>A choice for one layer is remembered in the catalog.</div></div>
+      <div class="row"><div><span class="ui">In catalog</span></div><div>
+        <p><strong>new</strong>: not in the catalog yet.</p>
+        <p><strong>version 3</strong>: the latest version in the catalog. If a CRS is written next to it, the next version would have another CRS.</p>
+        <p><strong>moved to ...</strong>: in the catalog the layer now has another folder or name. To add versions to it, give the layer in your project the same groups and name.</p>
+        <p><strong>will be deleted</strong>: you deleted it on the right side, and the change waits for Publish.</p></div></div>
+    </div>
+    <h3>Which layers can be published</h3>
+    <ul>
+      <li>Vector layers of every kind, including filtered layers (only the
+      features that pass the filter are published) and tables without
+      geometry.</li>
+      <li>Layers from a database, a web service or memory. They appear in amber,
+      because all their features are copied to your computer first. This can take
+      long.</li>
+      <li>Rasters from files. Web rasters such as WMS and XYZ are greyed out,
+      because there is no file to convert.</li>
+    </ul>
+    <h3>The buttons</h3>
+    <div class="rows">
+      <div class="row"><div><span class="ui">Refresh from project</span></div><div>Reads the project again, after you added, renamed or moved layers in QGIS.</div></div>
+      <div class="row"><div><span class="ui">Add files...</span></div><div>Publishes files that are not in the project, such as SHP, GPKG, GeoJSON, KML, CSV, GeoTIFF. A ZIP becomes a folder with all the layers in it.</div></div>
+      <div class="row"><div><span class="ui">Add folder...</span></div><div>Publishes all the GIS files in a folder. Its subfolders become folders in the catalog.</div></div>
+      <div class="row"><div><span class="ui">Add URLs...</span></div><div>
+        <p>Downloads files from web addresses and publishes them. Write one address per line. To choose a folder, add a tab (or two spaces) and the path of the folder:</p>
+<pre>https://example.com/roads.zip	transport/main
+https://example.com/parks.geojson</pre></div></div>
+      <div class="row"><div><span class="ui">Remove added</span></div><div>Removes the selected files, folders or addresses from the list.</div></div>
+    </div>
+    <p>Files that are not in your project get a default QGIS style the first
+    time. Later publishes keep the style that the layer has in the catalog.</p>
+  </div>
+</section>
+
+<section id="publish">
+  <div class="step-head"><span class="step-num">Part <strong>6</strong></span><h2>Publish</h2></div>
+  <div class="step-body">
+    <p>The arrow at the side of the button chooses what the button does. Only
+    pressing the button itself publishes.</p>
+    <div class="rows">
+      <div class="row"><div><span class="ui">Publish and download QLR</span></div><div>First asks where to save the QLR file of the whole catalog, then publishes and saves it.</div></div>
+      <div class="row"><div><span class="ui">Publish only</span></div><div>Publishes without saving a file on your computer.</div></div>
+    </div>
+    <h3>What gets a new version</h3>
+    <p>The plugin converts the ticked layers and compares them with the latest
+    version in the catalog. The line at the bottom sums up the result:</p>
+    <div class="rows">
+      <div class="row"><div>New versions</div><div>New layers, and layers whose data changed.</div></div>
+      <div class="row"><div>style only</div><div>The data is the same and the style changed. The style of the latest version is updated, without a new version.</div></div>
+      <div class="row"><div>unchanged</div><div>Nothing changed, so nothing was uploaded.</div></div>
+      <div class="row"><div>deleted</div><div>Previous versions that were removed, by your versioning choice.</div></div>
+      <div class="row"><div>errors</div><div>Layers that were not published. The reasons are in the details area.</div></div>
+    </div>
+    <p>So you can tick all the layers every time. Only what changed is
+    uploaded.</p>
+    <h3>What the plugin asks</h3>
+    <p>Before it creates a new catalog, deletes a previous version, makes changes
+    to the catalog, or leaves features out, the plugin shows exactly what will
+    happen and waits for your answer.</p>
+    <p>You can keep working in QGIS during a publish.
+    <span class="ui">Cancel</span> stops it, and the layers that are being
+    published stay as they were in the catalog. Changes from the right side are
+    made first, so they may already be done.</p>
+    <div class="note"><b>What is published with a layer</b>
+    <p>The data and the way the layer looks: symbols, labels, icons and all the
+    styles that are saved in it. Forms, actions, notes and file paths on your
+    computer are not published.</p></div>
+  </div>
+</section>
+
+<section id="published">
+  <div class="step-head"><span class="step-num">Part <strong>7</strong></span><h2>Published in this catalog</h2></div>
+  <div class="step-body">
+    <p>The right side shows the catalog as it is on the server. Open a layer to
+    see its versions.</p>
+    <div class="rows">
+      <div class="row"><div><span class="ui">Rename / move...</span></div><div>Gives a layer another name or folder, or moves a whole folder. You can also drag layers and folders in the list.</div></div>
+      <div class="row"><div><span class="ui">Version numbers...</span></div><div>Repairs the version numbers of one layer, and sets the number of the next version. You can also drag a version up or down inside its layer.</div></div>
+      <div class="row"><div><span class="ui">Delete</span></div><div>Deletes the selected versions, or whole layers with all their versions. If you delete the latest version, the one before it becomes the latest.</div></div>
+      <div class="row"><div><span class="ui">Check server</span></div><div>Compares the catalog with the files that are really in the bucket. It reports files that are missing, files that were changed outside the plugin, and leftover files, and offers to delete the leftovers.</div></div>
+      <div class="row"><div><span class="ui">Copy URL</span></div><div>In the right-click menu. For a layer: its permanent address. For a version: the address of that version only.</div></div>
+    </div>
+    <h3>Changes wait for Publish</h3>
+    <p>Renaming, moving, renumbering and deleting do not touch the server right
+    away. The list shows what will change, and
+    <strong>the changes are made when you press Publish</strong>. Until then,
+    <span class="ui">Undo last</span> takes back one change and
+    <span class="ui">Discard all</span> takes back all of them.</p>
+    <figure>
+      <img src="img/changes_en.png" alt="The right side with three changes that wait for Publish">
+      <figcaption>Three changes that wait for Publish. What will be deleted is
+      crossed out.</figcaption>
+    </figure>
+    <div class="note warn"><b>Other people may be using the old address</b>
+    <p>When a layer is renamed, moved or deleted, projects and links that use
+    its old address stop loading it. When version numbers change, projects that
+    use a specific version get other data. A deletion cannot be undone after
+    Publish.</p></div>
+  </div>
+</section>
+
+<section id="readers">
+  <div class="step-head"><span class="step-num">Part <strong>8</strong></span><h2>Share the catalog</h2></div>
+  <div class="step-body">
+    <p>Readers need only QGIS. They do not need the plugin, a Cloudflare account
+    or a key.</p>
+    <h3>The whole catalog</h3>
+    <ol>
+      <li>Press <span class="ui">Copy QLR URL</span> and send the address, or
+      send the QLR file that you saved.</li>
+      <li>The reader opens the address in a browser, saves the file, and drags it
+      into QGIS.</li>
+    </ol>
+    <h3>One layer</h3>
+    <p>Right-click the layer and choose <span class="ui">Copy URL</span>. In QGIS,
+    the reader opens <span class="path">Layer &gt; Data Source Manager</span>,
+    chooses Vector or Raster, sets the source type to
+    <span class="ui">Protocol: HTTP(S), cloud, etc.</span> and pastes the
+    address. A layer that is loaded this way comes without its style.</p>
+    <p>To get one layer with its style, change the ending of its address to
+    <code>.qlr</code>: for example, <code>Roads.qlr</code> instead of
+    <code>Roads.fgb</code>. Open the address in a browser, save the file and drag it
+    into QGIS.</p>
+    <h3>What readers get after an update</h3>
+    <ul>
+      <li><strong>New data</strong> arrives by itself the next time the project is
+      opened, because the layers use the permanent address.</li>
+      <li><strong>New styles and new layers</strong> do not. The QLR file is copied
+      into the project when it is opened, so the reader has to open the QLR file
+      again.</li>
+      <li>A layer that was open in QGIS during the publish can show a mix of old
+      and new data until QGIS is restarted.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="export">
+  <div class="step-head"><span class="step-num">Part <strong>9</strong></span><h2>Export catalog to project</h2></div>
+  <div class="step-body">
+    <p>Turns the open project into one that reads its layers from the catalog
+    instead of from your local files. Use it to share a whole project, with its
+    layouts and map themes.</p>
+    <p>A project layer is matched to the layer in the catalog with the same
+    folders (including the prefix) and name. Only its data source changes, to the
+    permanent address. The style, labels and forms stay.</p>
+    <figure>
+      <img src="img/export_en.png" alt="The list of layers that will be switched and those that will not">
+      <figcaption>The list shows every layer, and why a layer will not be
+      switched. Untick a layer to leave it as it is.</figcaption>
+    </figure>
+    <div class="rows">
+      <div class="row"><div><span class="ui">Replace...</span></div><div>First asks where to save a backup of the project as it is now. Then switches the layers and saves the project file itself.</div></div>
+      <div class="row"><div><span class="ui">Save as copy...</span></div><div>Saves the switched project as a new file, anywhere you choose. The original file does not change. The open project is now the copy.</div></div>
+    </div>
+    <div class="note"><b>Before you export</b>
+    <p>Publish first. The exported project shows what is on the server, so local
+    changes that were not published will not be in it.</p>
+    <p>Layers from the server are read-only. To edit, go back to the original
+    project or to the backup, and publish again.</p></div>
+    <p>The button is off while changes on the right side wait for Publish.</p>
+  </div>
+</section>
+
+<section id="settings">
+  <div class="step-head"><span class="step-num">Part <strong>10</strong></span><h2>Settings and help</h2></div>
+  <div class="step-body">
+    <p>The four server fields are explained in
+    <a href="#mapping">chapter I, step 7</a>.</p>
+    <div class="rows">
+      <div class="row"><div><span class="ui">Create one QLR file...</span></div><div>Keeps one QLR file with all the layers in the catalog, updated with every change. When it is off, the button only publishes, <span class="ui">Copy QLR URL</span> is off, and a QLR file that is already in the catalog is removed with the next change.</div></div>
+      <div class="row"><div><span class="ui">Save settings</span></div><div>Keeps the settings for the next time.</div></div>
+      <div class="row"><div><span class="ui">Test connection</span></div><div>Checks that the bucket in the Catalog tab can be reached with these keys.</div></div>
+      <div class="row"><div><span class="ui">Help</span></div><div>Opens and closes the panel with short instructions, next to the tabs. Drag its edge to change its width.</div></div>
+    </div>
+    <div class="note warn"><b>The secret key is stored as plain text</b>
+    <p>It is kept in the QGIS settings on your computer. On a shared computer,
+    use a token that is limited to one bucket.</p></div>
+  </div>
+  <figure class="wide">
+    <a href="img/settings.png"><img src="img/settings.png" alt="The Settings tab with the help panel open"></a>
+    <figcaption>The Settings tab, with the help panel open.</figcaption>
+  </figure>
+</section>
+
+<section id="files">
+  <div class="step-head"><span class="step-num">Part <strong>11</strong></span><h2>The files in the bucket</h2></div>
+  <div class="step-body">
+    <p>You do not need this for everyday work. It helps when you look at the
+    bucket in Cloudflare, or read the catalog with other software.</p>
+<pre>my-gis-layers/                      <i>the bucket</i>
+└─ city-maps/                       <i>the catalog</i>
+   ├─ _barrel/manifest.json         <i>the list of layers and versions</i>
+   ├─ _connections.qlr              <i>all the layers, for QGIS</i>
+   ├─ _connections.csv              <i>all the addresses, opens in Excel</i>
+   └─ Transport/
+      ├─ Roads.fgb                  <i>permanent address, latest version</i>
+      ├─ Roads.qml, Roads.qlr       <i>its style, and a QLR of this layer</i>
+      └─ _history/
+         ├─ Roads_v2.fgb            <i>version 2, with its .qml and .qlr</i>
+         └─ Roads_v3.fgb            <i>version 3, the same as the latest</i></pre>
+    <p>The latest version is stored twice: at the permanent address and as a
+    numbered version. Take this into account when you estimate storage.</p>
+    <div class="note warn"><b>Do not change these files by hand</b>
+    <p>Change and delete layers in the plugin, so that the list of layers stays
+    correct. If files were changed anyway, <span class="ui">Check server</span>
+    shows the differences.</p></div>
+  </div>
+</section>
+
+<section id="problems">
+  <div class="step-head"><span class="step-num">Part <strong>12</strong></span><h2>When something goes wrong</h2></div>
+  <div class="step-body">
+    <div class="rows">
+      <div class="row"><div>The public URL does not work</div><div>Check that the address belongs to this bucket and that public access is enabled (<a href="#public">chapter I, step 5</a>). If you publish with a wrong address, the published links will be broken.</div></div>
+      <div class="row"><div>The bucket could not be read</div><div>Check the settings with <span class="ui">Test connection</span>. The usual causes are a wrong endpoint, a token of another bucket, or a token that was deleted.</div></div>
+      <div class="row"><div>Hebrew or other text is garbled</div><div>
+        <p>The plugin publishes the text as the attribute table in QGIS shows it. If it looks wrong there, open <span class="path">Layer Properties &gt; Source</span>, choose the right data source encoding (for old Hebrew files usually <code>windows-1255</code>), and publish again.</p>
+        <p>For files that were added with <span class="ui">Add files...</span>, the encoding is taken from the .cpg file next to the shapefile. Without one it is UTF-8.</p></div></div>
+      <div class="row"><div>Some features would be lost</div><div>FlatGeobuf cannot hold features without geometry in a layer that also has features with geometry. Choose GeoParquet for this layer. If it is already in the catalog, publish it under another name, because its format is fixed.</div></div>
+      <div class="row"><div>A layer is marked "new" although it was published</div><div>Its groups, its name or the prefix are not the same as when it was published. The layer is found by all three.</div></div>
+      <div class="row"><div>Layers that were moved or deleted</div><div>You ticked a layer that has another place in the catalog now, or that you are deleting. <strong>No</strong> leaves it out, <strong>Yes</strong> publishes it as a new layer in its old place.</div></div>
+      <div class="row"><div>The waiting changes were dropped</div><div>Someone else changed the same layers on the server in the meantime. Look at the catalog again, and repeat the changes that are still needed.</div></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <span>R2 Spatial Sync · December 2026</span>
+  <a href="https://developers.cloudflare.com/r2/" target="_blank" rel="noopener">Cloudflare R2 documentation</a>
+</footer>
+
+</main>
+</body>
+</html>

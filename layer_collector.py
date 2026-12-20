@@ -2,7 +2,7 @@
 """Collect the layers to be processed (runs on the main thread).
 
 Walks the QGIS layer tree (preserving group structure -> folder paths),
-external files, or a whole folder, and produces a flat list of ``SyncJob``s
+external files, or a whole folder, and produces a flat list of ``LayerJob``s
 that the background task can convert and upload without touching any QGIS or
 Qt object.
 
@@ -12,17 +12,16 @@ GeoPackage here (main thread) so the worker only ever deals with plain files.
 
 import os
 import re
-import tempfile
 
 from . import conversion
 
-from qgis.PyQt.QtCore import QCoreApplication
 from qgis.core import (
     QgsProject,
     QgsMapLayer,
     QgsVectorFileWriter,
     QgsCoordinateTransformContext,
     QgsProviderRegistry,
+    QgsVectorLayer,
     QgsLayerTreeLayer,
     QgsLayerTreeGroup,
 )
@@ -48,7 +47,7 @@ def sanitize_name(name: str) -> str:
     return name or "layer"
 
 
-class SyncJob:
+class LayerJob:
     """A single unit of work: one layer -> one remote object."""
 
     def __init__(self, display_name, kind, src_path, layer_name,
@@ -61,6 +60,9 @@ class SyncJob:
         self.layer_id = layer_id              # original QgsMapLayer id or None
         self.temp_to_cleanup = None           # temp source to delete afterwards
         self.vector_format = vector_format    # 'fgb' | 'parquet' (vectors only)
+        self.encoding = None                  # of the text; None = look it up
+        self.target_crs = None                # 'EPSG:2039', None = as it is
+        self.retention = None                 # see catalog.PreparedLayer
 
         self._recompute_key()
 
@@ -70,6 +72,15 @@ class SyncJob:
         # Relative key inside the bucket, forward-slashed, Hebrew preserved.
         self.rel_key = "/".join(parts)
         self.filename = fname
+
+    @property
+    def layer_id_in_catalog(self):
+        return os.path.splitext(self.rel_key)[0]
+
+    def put_under(self, folders):
+        """Place the layer (with its groups) below these folders."""
+        self.group_parts = list(folders) + list(self.group_parts)
+        self._recompute_key()
 
     def set_vector_format(self, fmt):
         """Choose the vector output format and recompute the bucket key/name.
@@ -101,7 +112,9 @@ def _decode_source(layer):
     path = parts.get("path")
     sub = parts.get("layerName") or parts.get("layerId")
     if path and os.path.exists(path):
-        return path, sub
+        # A file in an archive: "/vsizip/" + the archive + "/file inside it".
+        return (parts.get("vsiPrefix") or "") + path \
+            + (parts.get("vsiSuffix") or ""), sub
     return None, None
 
 
@@ -127,7 +140,7 @@ def _materialize_vector(layer, tmp_dir):
             "its data source could not be read — the layer is invalid "
             "(often a cloud/network drive, e.g. Google Shared Drive, that is "
             "offline or not synced locally). Open the source file so it is "
-            "available, then sync again.")
+            "available, then publish again.")
 
     safe = sanitize_name(layer.name())
     out = os.path.join(tmp_dir, f"{safe}_{layer.id()[:8]}.gpkg")
@@ -135,6 +148,9 @@ def _materialize_vector(layer, tmp_dir):
     options.driverName = "GPKG"
     options.layerName = safe
     options.fileEncoding = "UTF-8"
+    # GeoPackage wants a numbering column, "fid" by default. With a field of
+    # that name in the layer, the values would move to the wrong fields.
+    options.layerOptions = ["FID=_r2_row"]
     ctx = (QgsProject.instance().transformContext()
            if QgsProject.instance() else QgsCoordinateTransformContext())
     res = QgsVectorFileWriter.writeAsVectorFormatV3(layer, out, ctx, options)
@@ -144,19 +160,35 @@ def _materialize_vector(layer, tmp_dir):
     err_code = res[0] if isinstance(res, (tuple, list)) else res
     err_msg = (res[1] if isinstance(res, (tuple, list)) and len(res) > 1
                else "") or ""
-    if err_code != QgsVectorFileWriter.NoError or not os.path.exists(out):
+    if err_code != QgsVectorFileWriter.WriterError.NoError or not os.path.exists(out):
         detail = f" (writer error {err_code}" + (
             f": {err_msg}" if err_msg else "") + ")"
         raise LayerUnavailable(
             "it could not be exported to a temporary file" + detail +
             ". The data source may be offline (e.g. a Google Shared Drive "
             "that is not synced locally) or otherwise unreadable. Open the "
-            "source so it is available, then sync again.")
+            "source so it is available, then publish again.")
     return out, safe
 
 
+def decoded_copy(job, tmp_dir):
+    """(path, sublayer_name) of a copy of a vector source with UTF-8 text.
+
+    QGIS does the reading, so the text is what its attribute table shows. GDAL
+    alone loses the last letter of every Hebrew text in Windows-1255. Runs on
+    the worker thread, with a layer of its own.
+    """
+    uri = job.src_path
+    if job.layer_name:
+        uri += f"|layername={job.layer_name}"
+    layer = QgsVectorLayer(uri, job.display_name, "ogr")
+    if job.encoding and layer.isValid():
+        layer.setProviderEncoding(job.encoding)     # else QGIS reads the .cpg
+    return _materialize_vector(layer, tmp_dir)
+
+
 def _job_for_map_layer(layer, group_parts, tmp_dir):
-    """Build a SyncJob for a QgsMapLayer.
+    """Build a LayerJob for a QgsMapLayer.
 
     File-based layers (shapefile, GPKG on disk, GeoTIFF, etc.) are converted
     directly from their source path.
@@ -171,30 +203,35 @@ def _job_for_map_layer(layer, group_parts, tmp_dir):
     cannot be exported to COG without a bounding-box / resolution choice,
     which is beyond the plugin's scope — they are still rejected.
     """
-    if layer.type() == QgsMapLayer.VectorLayer:
+    if layer.type() == QgsMapLayer.LayerType.VectorLayer:
         path, sub = _decode_source(layer)
-        if path is None:
-            # Non file-based vector — materialize to a temp GPKG first.
+        if path is None or layer.subsetString():
+            # Non file-based vector — materialize to a temp GPKG first. Also
+            # for a filtered file: converting the file itself would publish
+            # the features that the filter hides.
             try:
                 path, sub = _materialize_vector(layer, tmp_dir)
             except LayerUnavailable as exc:
                 return None, f"Skipped — {exc}"
             except Exception as exc:
                 return None, f"Skipped — could not export layer ({exc})."
-            job = SyncJob(layer.name(), "vector", path, sub, group_parts,
+            job = LayerJob(layer.name(), "vector", path, sub, group_parts,
                           layer.id())
             job.temp_to_cleanup = path
+            job.encoding = "UTF-8"
             return job, None
-        return SyncJob(layer.name(), "vector", path, sub, group_parts,
-                       layer.id()), None
+        job = LayerJob(layer.name(), "vector", path, sub, group_parts,
+                       layer.id())
+        job.encoding = layer.dataProvider().encoding()
+        return job, None
 
-    if layer.type() == QgsMapLayer.RasterLayer:
+    if layer.type() == QgsMapLayer.LayerType.RasterLayer:
         path, _ = _decode_source(layer)
         if path is None:
             # WMS / WMTS / XYZ rasters — exporting needs explicit extent &
             # resolution, which this plugin does not collect. Skip.
             return None, _skip_reason(layer)
-        return SyncJob(layer.name(), "raster", path, None, group_parts,
+        return LayerJob(layer.name(), "raster", path, None, group_parts,
                        layer.id()), None
 
     return None, None
@@ -207,7 +244,7 @@ def _skip_reason(layer):
     """Build a precise reason string for skipping a non file-based layer.
 
     Reached only for raster layers from web sources (WMS / WMTS / XYZ / ...),
-    because vector layers from any source are now materialized and synced
+    because vector layers from any source are now materialized and published
     (with a user warning issued earlier on the main thread).
     """
     try:
@@ -217,37 +254,7 @@ def _skip_reason(layer):
     return ("Skipped — remote raster source (" + (provider or "unknown") +
             "). Exporting to COG needs an explicit extent and resolution, "
             "which this plugin does not collect. Only locally-stored "
-            "rasters can be synced.")
-
-
-def is_remote_vector(layer):
-    """True iff this is a vector layer whose source is NOT a local file.
-
-    Used by the UI to warn the user before such a layer is added to the
-    selection (and again before a sync run begins).
-    """
-    if layer is None or layer.type() != QgsMapLayer.VectorLayer:
-        return False
-    path, _sub = _decode_source(layer)
-    return path is None
-
-
-def remote_layer_description(layer):
-    """Human-readable description of where a non file-based layer lives."""
-    try:
-        provider = layer.dataProvider().name().lower()
-    except Exception:
-        provider = ""
-    db_providers = {"postgres", "oracle", "mssql", "hana", "db2"}
-    web_providers = {"wfs", "arcgisfeatureserver", "vectortile",
-                     "wms", "wmts", "xyz", "arcgismapserver", "wcs"}
-    if provider in db_providers:
-        return f"a database connection ({provider})"
-    if provider in web_providers:
-        return f"a remote service ({provider.upper()})"
-    if provider in {"memory", "virtual"}:
-        return f"an in-memory / virtual layer ({provider})"
-    return f"a non file-based source ({provider or 'unknown'})"
+            "rasters can be published.")
 
 
 def collect_from_tree_nodes(checked_layer_ids, tmp_dir):
@@ -406,11 +413,11 @@ def _jobs_from_zip(zip_path, parent_group_parts):
         base = entry["display"]
         for lname in entry["vectors"]:
             disp = f"{base}_{lname}" if multi else base
-            jobs.append(SyncJob(disp, "vector", entry["vsi_path"], lname,
+            jobs.append(LayerJob(disp, "vector", entry["vsi_path"], lname,
                                 list(parts)))
         for conn, lname in entry["rasters"]:
             disp = f"{base}_{lname}" if multi else base
-            jobs.append(SyncJob(disp, "raster", conn, None, list(parts)))
+            jobs.append(LayerJob(disp, "raster", conn, None, list(parts)))
     return jobs
 
 
@@ -434,10 +441,10 @@ def collect_from_files(paths, base_group=None):
         multi = (len(vectors) + len(rasters)) > 1
         for lname in vectors:
             disp = f"{base}_{lname}" if multi else base
-            jobs.append(SyncJob(disp, "vector", open_path, lname, parts))
+            jobs.append(LayerJob(disp, "vector", open_path, lname, parts))
         for conn, lname in rasters:
             disp = f"{base}_{lname}" if multi else base
-            jobs.append(SyncJob(disp, "raster", conn, None, parts))
+            jobs.append(LayerJob(disp, "raster", conn, None, parts))
     return jobs
 
 
@@ -451,7 +458,6 @@ def collect_from_folder(folder):
         for fname in files:
             if fname.lower().endswith(_IGNORED_EXT):
                 continue
-            QCoreApplication.processEvents()
             full = os.path.join(root, fname)
 
             # ZIP — walk its contents instead of opening the archive as a single file.
@@ -465,21 +471,32 @@ def collect_from_folder(folder):
             multi = (len(vectors) + len(rasters)) > 1
             for lname in vectors:
                 disp = f"{base}_{lname}" if multi else base
-                jobs.append(SyncJob(disp, "vector", open_path, lname,
+                jobs.append(LayerJob(disp, "vector", open_path, lname,
                                     list(group_parts)))
             for conn, lname in rasters:
                 disp = f"{base}_{lname}" if multi else base
-                jobs.append(SyncJob(disp, "raster", conn, None,
+                jobs.append(LayerJob(disp, "raster", conn, None,
                                     list(group_parts)))
     return jobs
 
 
-def dedupe_jobs(jobs):
-    """Drop jobs that resolve to the same remote key (last wins)."""
-    seen = {}
-    for j in jobs:
-        seen[j.rel_key] = j
-    return list(seen.values())
+def split_duplicates(jobs):
+    """(jobs, skipped): two layers cannot share one place in the catalog.
+
+    Compared without case, because the converted files meet in one Windows
+    folder first.
+    """
+    seen, out, skipped = set(), [], []
+    for job in jobs:
+        place = job.layer_id_in_catalog.casefold()
+        if place in seen:
+            skipped.append((job.display_name,
+                            "Another selected layer has the same folder and "
+                            "name. Rename one of them."))
+        else:
+            seen.add(place)
+            out.append(job)
+    return out, skipped
 
 
 # --------------------------------------------------------------------------
@@ -590,7 +607,7 @@ def download_url(url, dest_dir, progress_cb=None, timeout=120):
 
 def collect_from_urls(entries, download_dir, progress_cb=None,
                       is_canceled=None):
-    """Download each URL and turn it into SyncJobs.
+    """Download each URL and turn it into LayerJobs.
 
     entries: list of (url, group_parts) from parse_url_entries().
     download_dir: a writable folder for the downloaded originals.
@@ -635,10 +652,10 @@ def collect_from_urls(entries, download_dir, progress_cb=None,
             multi = (len(vectors) + len(rasters)) > 1
             for lname in vectors:
                 disp = f"{base}_{lname}" if multi else base
-                jobs.append(SyncJob(disp, "vector", open_path, lname,
+                jobs.append(LayerJob(disp, "vector", open_path, lname,
                                     list(group_parts)))
             for conn, lname in rasters:
                 disp = f"{base}_{lname}" if multi else base
-                jobs.append(SyncJob(disp, "raster", conn, None,
+                jobs.append(LayerJob(disp, "raster", conn, None,
                                     list(group_parts)))
     return jobs, errors

@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>R2 Spatial Sync: מדריך התקנה ושימוש</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500&family=Heebo:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<main>
+
+<nav class="lang"><a href="guide_en.html" lang="en" onclick="this.hash = location.hash">English</a> <span>עברית</span></nav>
+
+<header>
+  <p class="eyebrow"><bdi>R2 Spatial Sync</bdi> · מדריך התקנה ושימוש</p>
+  <h1>מפרסמים שכבות מ‑QGIS <em>לענן</em>, ושומרים את הגרסאות שלהן.</h1>
+  <p class="lede">פרק א מוביל מחשבון Cloudflare חדש ועד דלי שמוכן לשימוש. פרק ב
+  מסביר איך לפרסם שכבות מ‑QGIS לקטלוג, לעדכן אותן ולשתף אותן.</p>
+  <dl class="toc">
+    <dt>א</dt> <dd><a href="#chapter-1">הקמת Cloudflare R2</a></dd>
+    <dt>ב</dt> <dd><a href="#chapter-2">השימוש בפלאגין</a></dd>
+  </dl>
+</header>
+
+<!-- ============================ CHAPTER I ============================ -->
+<div class="part" id="chapter-1">
+  <p class="part-marker">פרק א</p>
+  <h1>הקמת <em>Cloudflare R2</em></h1>
+  <p class="lede">עושים את זה פעם אחת. אם כבר יש לך דלי עם גישה ציבורית ומפתח
+  API, אפשר לעבור ישר <a href="#mapping">לשלב 7</a>.</p>
+  <dl class="toc">
+    <dt>1</dt> <dd><a href="#account">פתיחת חשבון Cloudflare</a></dd>
+    <dt>2</dt> <dd><a href="#payment">הוספת אמצעי תשלום</a></dd>
+    <dt>3</dt> <dd><a href="#alerts">הפעלת התראת תקציב</a></dd>
+    <dt>4</dt> <dd><a href="#bucket">יצירת דלי</a></dd>
+    <dt>5</dt> <dd><a href="#public">פתיחת גישה ציבורית</a></dd>
+    <dt>6</dt> <dd><a href="#token">יצירת מפתח API</a></dd>
+    <dt>7</dt> <dd><a href="#mapping">הזנת הערכים בפלאגין</a></dd>
+  </dl>
+</div>
+
+<section id="account">
+  <div class="step-head"><span class="step-num">שלב <strong>1</strong></span><h2>פתיחת חשבון Cloudflare</h2></div>
+  <div class="step-body">
+    <p>נרשמים בכתובת <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener"><bdi>dash.cloudflare.com/sign-up</bdi></a>
+    ומאשרים את המייל שנשלח. אחר כך פותחים בתפריט הצד של לוח הבקרה את
+    <span class="path">R2 object storage</span>.</p>
+  </div>
+</section>
+
+<section id="payment">
+  <div class="step-head"><span class="step-num">שלב <strong>2</strong></span><h2>הוספת אמצעי תשלום</h2></div>
+  <div class="step-body">
+    <p>ל‑R2 יש מסלול חינמי קבוע, אבל Cloudflare דורשת אמצעי תשלום לפני שאפשר
+    להתחיל. משלמים רק על מה שמעבר לכמויות החודשיות האלה:</p>
+    <div class="rows">
+      <div class="row"><div>אחסון</div><div><strong>10GB</strong> בממוצע לאורך החודש.</div></div>
+      <div class="row"><div>כתיבה וקריאת רשימות</div><div><strong>מיליון</strong> פעולות (<bdi>"Class A"</bdi>).</div></div>
+      <div class="row"><div>קריאה</div><div><strong>10 מיליון</strong> פעולות (<bdi>"Class B"</bdi>).</div></div>
+      <div class="row"><div>הורדות</div><div>התעבורה החוצה מ‑R2 היא חינם, בכל כמות.</div></div>
+    </div>
+    <p>מעבר למסלול החינמי, האחסון עולה פחות מ‑2 סנט אמריקאי ל‑GB לחודש. המחירים
+    משתנים, ולכן כדאי לבדוק
+    <a href="https://developers.cloudflare.com/r2/pricing/" target="_blank" rel="noopener">במחירון של Cloudflare</a>.
+    כל גרסה ששומרים בקטלוג תופסת מקום.</p>
+  </div>
+</section>
+
+<section id="alerts">
+  <div class="step-head"><span class="step-num">שלב <strong>3</strong></span><h2>הפעלת התראת תקציב</h2></div>
+  <div class="step-body">
+    <ol>
+      <li>עוברים אל <span class="path">Manage Account &gt; Billing &gt; Billable Usage</span>.</li>
+      <li>לוחצים על <span class="ui">Create budget alert</span>.</li>
+      <li>ממלאים שם, סף בדולרים וכתובות מייל לקבלת ההתראה. מי שמתכוון להישאר
+      במסלול החינמי יכול לקבוע סף של דולר אחד.</li>
+      <li>לוחצים על <span class="ui">Save</span>.</li>
+    </ol>
+    <div class="note warn"><b>ההתראה לא עוצרת כלום</b>
+    <p>Cloudflare שולחת מייל כשעוברים את הסף. הדלי ממשיך לעבוד, והחשבון יכול
+    להמשיך לגדול.</p></div>
+  </div>
+</section>
+
+<section id="bucket">
+  <div class="step-head"><span class="step-num">שלב <strong>4</strong></span><h2>יצירת דלי</h2></div>
+  <div class="step-body">
+    <p>דלי (bucket) הוא שטח האחסון שמחזיק את הקטלוגים. דלי אחד יכול להחזיק הרבה
+    קטלוגים, ולכן אחד מספיק כדי להתחיל.</p>
+    <ol>
+      <li>פותחים את <span class="path">R2 object storage</span> ולוחצים על
+      <span class="ui">Create bucket</span>.</li>
+      <li>בוחרים שם של 3 עד 63 תווים: אותיות אנגליות קטנות, ספרות ומקפים, למשל
+      <code>my-gis-layers</code>. השם לא יכול להתחיל או להסתיים במקף.</li>
+      <li>משאירים את המיקום על אוטומטי ואת סוג האחסון על Standard. המסלול
+      החינמי חל רק על Standard.</li>
+      <li>לוחצים על <span class="ui">Create bucket</span>.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="public">
+  <div class="step-head"><span class="step-num">שלב <strong>5</strong></span><h2>פתיחת גישה ציבורית</h2></div>
+  <div class="step-body">
+    <p>דלי חדש הוא פרטי. QGIS קורא את השכבות ישירות מכתובת האינטרנט שלהן, ולכן
+    הדלי צריך כתובת ציבורית.</p>
+    <ol>
+      <li>נכנסים לדלי ופותחים את <span class="ui">Settings</span>.</li>
+      <li>תחת <span class="ui">Public Development URL</span> לוחצים על
+      <span class="ui">Enable</span>.</li>
+      <li>מקלידים <code>allow</code> לאישור ולוחצים על
+      <span class="ui">Allow</span>.</li>
+      <li>מעתיקים את הכתובת שמופיעה, למשל
+      <code>https://pub-xxxxxxxx.r2.dev</code>. לכל דלי יש כתובת משלו.</li>
+    </ol>
+    <div class="note warn"><b>ציבורי פירושו פתוח לכולם</b>
+    <p>כל מי שיש לו כתובת של קובץ יכול להוריד אותו, בלי סיסמה. אין לפרסם מידע
+    שצריך להישאר חסוי.</p></div>
+    <div class="note"><b>כתובת r2.dev או דומיין משלך</b>
+    <p>Cloudflare מגבילה את קצב הפניות לכתובות r2.dev, ומייעדת אותן לפיתוח ולא
+    לשימוש קבוע. לקטלוג עם הרבה קוראים כדאי לחבר דומיין שמנוהל באותו חשבון
+    Cloudflare: <span class="path">Settings &gt; Custom Domains &gt; Add</span>.</p>
+    <p>כדאי להחליט לפני שמשתפים את הקטלוג. הכתובת נכתבת לתוך קובצי ה‑QLR
+    שמתפרסמים, וקבצים שכבר פורסמו נשארים עם הכתובת הישנה.</p></div>
+  </div>
+</section>
+
+<section id="token">
+  <div class="step-head"><span class="step-num">שלב <strong>6</strong></span><h2>יצירת מפתח API</h2></div>
+  <div class="step-body">
+    <p>המפתח (API token) מאפשר לפלאגין לכתוב לדלי. מי שרק קורא את השכבות לא צריך
+    מפתח.</p>
+    <ol>
+      <li>בעמוד <span class="path">R2 object storage</span>, תחת
+      <span class="ui">Account Details</span>, לוחצים על
+      <span class="ui">Manage</span> ליד <span class="ui">API Tokens</span>.</li>
+      <li>לוחצים על <span class="ui">Create Account API token</span>.</li>
+      <li>תחת Permissions בוחרים <span class="ui">Object Read &amp; Write</span>.
+      הפלאגין מעלה, מעדכן ומוחק קבצים.</li>
+      <li>מגבילים את המפתח לדלי שיצרת. זה בטוח יותר מגישה לכל החשבון.</li>
+      <li>יוצרים את המפתח. בעמוד הבא מופיעים
+      <span class="ui">Access Key ID</span>,
+      <span class="ui">Secret Access Key</span> והכתובת של ה‑S3 API.</li>
+    </ol>
+    <div class="note warn"><b>להעתיק את המפתח הסודי עכשיו</b>
+    <p>Cloudflare מציגה אותו פעם אחת בלבד. אם הוא אבד, יוצרים מפתח
+    חדש.</p></div>
+  </div>
+</section>
+
+<section id="mapping">
+  <div class="step-head"><span class="step-num">שלב <strong>7</strong></span><h2>הזנת הערכים בפלאגין</h2></div>
+  <div class="step-body">
+    <p>אם הפלאגין עוד לא מותקן, ההסבר נמצא ב<a href="#install">התקנת
+    הפלאגין</a>. בלשונית <span class="ui">Settings</span>:</p>
+    <div class="rows">
+      <div class="row"><div><span class="ui">R2_ENDPOINT</span></div><div>
+        <p>כתובת ה‑S3 API משלב 6:
+        <code>https://&lt;account-id&gt;.r2.cloudflarestorage.com</code>, בלי שם
+        הדלי.</p>
+        <p>לדלי שנוצר תחת תחום השיפוט של האיחוד האירופי (EU) יש כתובת אחרת:
+        <code>https://&lt;account-id&gt;.eu.r2.cloudflarestorage.com</code>.</p></div></div>
+      <div class="row"><div><span class="ui">AWS_ACCESS_KEY_ID</span></div><div>ה‑Access Key ID משלב 6.</div></div>
+      <div class="row"><div><span class="ui">AWS_SECRET_ACCESS_KEY</span></div><div>ה‑Secret Access Key משלב 6.</div></div>
+      <div class="row"><div><span class="ui">AWS_DEFAULT_REGION</span></div><div><code>auto</code></div></div>
+    </div>
+    <p>בלשונית <span class="ui">Catalog</span>:</p>
+    <div class="rows">
+      <div class="row"><div><span class="ui">Bucket</span></div><div>השם משלב 4.</div></div>
+      <div class="row"><div><span class="ui">Public URL</span></div><div>כתובת ה‑r2.dev משלב 5, או הדומיין שלך. הפלאגין זוכר אותה לכל דלי.</div></div>
+    </div>
+    <p>חוזרים ללשונית <span class="ui">Settings</span>, לוחצים על
+    <span class="ui">Save settings</span> ואחר כך על
+    <span class="ui">Test connection</span>.</p>
+  </div>
+</section>
+
+<!-- ============================ CHAPTER II ============================ -->
+<div class="part" id="chapter-2">
+  <p class="part-marker">פרק ב</p>
+  <h1>השימוש <em>בפלאגין</em></h1>
+  <p class="lede">כדאי להתחיל ממושגי היסוד ומהפרסום הראשון. שאר החלקים מסבירים
+  כל אזור בחלון, למקרה שיהיה בהם צורך.</p>
+  <dl class="toc">
+    <dt>1</dt> <dd><a href="#install">התקנת הפלאגין</a></dd>
+    <dt>2</dt> <dd><a href="#ideas">מושגי היסוד</a></dd>
+    <dt>3</dt> <dd><a href="#first">הפרסום הראשון</a></dd>
+    <dt>4</dt> <dd><a href="#destination">לאן מפרסמים: <bdi>Destination</bdi></a></dd>
+    <dt>5</dt> <dd><a href="#layers">מה מפרסמים: <bdi>Layers to catalog</bdi></a></dd>
+    <dt>6</dt> <dd><a href="#publish">הפרסום: <bdi>Publish</bdi></a></dd>
+    <dt>7</dt> <dd><a href="#published">מה יש בקטלוג: <bdi>Published in this catalog</bdi></a></dd>
+    <dt>8</dt> <dd><a href="#readers">שיתוף הקטלוג</a></dd>
+    <dt>9</dt> <dd><a href="#export">פרויקט שקורא מהקטלוג: <bdi>Export catalog to project</bdi></a></dd>
+    <dt>10</dt> <dd><a href="#settings">הגדרות ועזרה</a></dd>
+    <dt>11</dt> <dd><a href="#files">הקבצים בדלי</a></dd>
+    <dt>12</dt> <dd><a href="#problems">כשמשהו לא עובד</a></dd>
+  </dl>
+</div>
+
+<section id="install">
+  <div class="step-head"><span class="step-num">חלק <strong>1</strong></span><h2>התקנת הפלאגין</h2></div>
+  <div class="step-body">
+    <p>דרוש QGIS 3.44 ומעלה. ב‑QGIS פותחים את
+    <span class="path">Plugins &gt; Manage and Install Plugins &gt; Install from ZIP</span>,
+    בוחרים את קובץ ה‑ZIP של הפלאגין ולוחצים על
+    <span class="ui">Install Plugin</span>.</p>
+    <p>לפלאגין יש כפתור בסרגל הכלים ושורה בתפריט
+    <span class="path">Web</span>. כל מה שהוא צריך כלול בו, ואין צורך להתקין או
+    להוריד משהו נוסף.</p>
+  </div>
+</section>
+
+<section id="ideas">
+  <div class="step-head"><span class="step-num">חלק <strong>2</strong></span><h2>מושגי היסוד</h2></div>
+  <div class="step-body">
+    <div class="rows">
+      <div class="row"><div>דלי (Bucket)</div><div>שטח האחסון ב‑Cloudflare R2. הוא מחזיק קטלוג אחד או יותר.</div></div>
+      <div class="row"><div>קטלוג (Catalog)</div><div>אוסף של שכבות שפורסמו, בתיקייה משלו בתוך הדלי.</div></div>
+      <div class="row"><div>תיקיות</div><div>קבוצות השכבות בפרויקט הופכות לתיקיות בקטלוג. אפשר גם להכניס הכול תחת תיקייה לבחירתך (Prefix).</div></div>
+      <div class="row"><div>שכבה</div><div>שכבה מזוהה לפי התיקיות והשם שלה. פרסום נוסף של שכבה עם אותן תיקיות ואותו שם מעדכן אותה, ולא יוצר שכבה נוספת.</div></div>
+      <div class="row"><div>גרסה</div><div>כל פרסום שבו הנתונים השתנו יוצר גרסה חדשה של השכבה, עם מספר משלה. הגרסה האחרונה היא זו שהמספר שלה הכי גבוה.</div></div>
+      <div class="row"><div>כתובת קבועה</div><div>לכל שכבה יש כתובת אחת שתמיד נותנת את הגרסה האחרונה. גם לכל גרסה יש כתובת, שנותנת רק אותה.</div></div>
+      <div class="row"><div>קובץ QLR</div><div>קובץ של QGIS עם רשימת שכבות, הכתובות שלהן והסגנונות שלהן. לכל קטלוג יש קובץ QLR אחד עם כל השכבות.</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="first">
+  <div class="step-head"><span class="step-num">חלק <strong>3</strong></span><h2>הפרסום הראשון</h2></div>
+  <div class="step-body">
+    <ol>
+      <li>פותחים את הפרויקט ב‑QGIS, ואת הפלאגין.</li>
+      <li>ממלאים פעם אחת את הלשונית <span class="ui">Settings</span>. ההסבר
+      ב<a href="#mapping">פרק א, שלב 7</a>.</li>
+      <li>בלשונית <span class="ui">Catalog</span> ממלאים את הדלי ואת הכתובת
+      הציבורית שלו, ומקלידים שם לקטלוג החדש.</li>
+      <li>מסמנים את השכבות לפרסום.</li>
+      <li>לוחצים על <span class="ui">Publish and download QLR</span>, בוחרים איפה
+      לשמור את קובץ ה‑QLR, ומאשרים את יצירת הקטלוג.</li>
+      <li>בסיום גוררים את קובץ ה‑QLR לפרויקט QGIS ריק. השכבות נטענות מהענן, עם
+      הקבוצות והסגנונות שלך.</li>
+    </ol>
+  </div>
+  <figure class="wide">
+    <a href="img/main_he.png"><img src="img/main_he.png" alt="הלשונית Catalog, עם מספרים על חמשת האזורים שלה"></a>
+    <figcaption><strong>1</strong> לאן לפרסם. <strong>2</strong> מה לפרסם.
+    <strong>3</strong> הפעולות. <strong>4</strong> מה יש בקטלוג עכשיו.
+    <strong>5</strong> פירוט הפעולה האחרונה.</figcaption>
+  </figure>
+</section>
+
+<section id="destination">
+  <div class="step-head"><span class="step-num">חלק <strong>4</strong></span><h2>לאן מפרסמים: <bdi>Destination</bdi></h2></div>
+  <div class="step-body">
+    <div class="rows">
+      <div class="row"><div><span class="ui">Bucket</span></div><div>שם הדלי.</div></div>
+      <div class="row"><div><span class="ui">Public URL</span></div><div>הכתובת הציבורית של הדלי: r2.dev או דומיין משלך. הפלאגין בודק שהיא עובדת לפני ההעלאה.</div></div>
+      <div class="row"><div><span class="ui">Catalog</span></div><div>בוחרים קטלוג מאלה שבדלי, או מקלידים שם חדש. <span class="ui">Refresh</span> קורא את הדלי מחדש. אי אפשר ליצור קטלוג בתיקייה שכבר יש בה קבצים אחרים.</div></div>
+      <div class="row"><div><span class="ui">Catalog description</span></div><div>לא חובה. טקסט קצר על הקטלוג, שנשמר בתוכו. אם רק הוא השתנה, הכפתור הראשי הופך ל‑<span class="ui">Save catalog details</span>.</div></div>
+      <div class="row"><div><span class="ui">Subfolder(s) (Prefix)</span></div><div>לא חובה. תיקייה בקטלוג שכל השכבות נכנסות אליה, למשל <code>transport/2026</code>. קבוצות השכבות הופכות לתיקיות בתוכה.</div></div>
+      <div class="row"><div><span class="ui">Default vector format</span></div><div>
+        <p><strong>FlatGeobuf</strong> מתאים ביותר למפות: QGIS קורא רק את החלק של השכבה שמוצג על המסך. <strong>GeoParquet</strong> בדרך כלל קטן יותר, ומתאים לכלי ניתוח.</p>
+        <p>רסטר מתפרסם תמיד כ‑GeoTIFF שמותאם לענן (COG).</p></div></div>
+      <div class="row"><div><span class="ui">Default CRS</span></div><div>להשאיר לכל שכבה את מערכת הקואורדינטות שלה, או להמיר את כולן לאחת.</div></div>
+      <div class="row"><div><span class="ui">Default Versioning</span></div><div>מה קורה לגרסה הקודמת כששכבה השתנתה: <span class="ui">Manage versions</span> שומר אותה, <span class="ui">Delete the previous version</span> מוחק אותה. הבחירה נשמרת בקטלוג.</div></div>
+    </div>
+    <p>השורה שמתחת לשדות מראה איפה השכבות יישמרו.</p>
+  </div>
+</section>
+
+<section id="layers">
+  <div class="step-head"><span class="step-num">חלק <strong>5</strong></span><h2>מה מפרסמים: <bdi>Layers to catalog</bdi></h2></div>
+  <div class="step-body">
+    <p>הטבלה מציגה את השכבות והקבוצות של הפרויקט הפתוח. בהתחלה מסומנות השכבות
+    המקומיות שמוצגות במפה.</p>
+    <h3>העמודות</h3>
+    <p>לחיצה על פורמט, מערכת קואורדינטות או ניהול גרסאות משנה אותם לשכבה אחת.
+    לחיצה בשורה של קבוצה משנה את כל הקבוצה. אפשר גם לסמן כמה שכבות וללחוץ קליק
+    ימני. מה שבחרת בעצמך מופיע מודגש.</p>
+    <div class="rows">
+      <div class="row"><div><span class="ui">Format</span></div><div>אפשר לבחור עד הפרסום הראשון. אחריו השכבה נשארת באותו פורמט בכל הגרסאות. כדי להחליף פורמט, מפרסמים את השכבה בשם אחר.</div></div>
+      <div class="row"><div><span class="ui">CRS</span></div><div>"as is" משאיר את מערכת הקואורדינטות של השכבה.</div></div>
+      <div class="row"><div><span class="ui">Versioning</span></div><div>בחירה לשכבה אחת נשמרת בקטלוג.</div></div>
+      <div class="row"><div><span class="ui">In catalog</span></div><div>
+        <p><strong><bdi>new</bdi></strong>: עוד לא בקטלוג.</p>
+        <p><strong><bdi>version 3</bdi></strong>: הגרסה האחרונה בקטלוג. אם רשומה לידה מערכת קואורדינטות, הגרסה הבאה תהיה במערכת אחרת.</p>
+        <p><strong><bdi>moved to ...</bdi></strong>: בקטלוג יש לשכבה עכשיו תיקייה אחרת או שם אחר. כדי להוסיף לה גרסאות, נותנים לשכבה בפרויקט את אותן קבוצות ואותו שם.</p>
+        <p><strong><bdi>will be deleted</bdi></strong>: מחקת אותה בצד ימין, והשינוי מחכה ל‑Publish.</p></div></div>
+    </div>
+    <h3>אילו שכבות אפשר לפרסם</h3>
+    <ul>
+      <li>שכבות וקטוריות מכל סוג, כולל שכבות מסוננות (מתפרסמות רק הישויות שעוברות
+      את הסינון) וטבלאות בלי גאומטריה.</li>
+      <li>שכבות ממסד נתונים, משירות רשת או מהזיכרון. הן מופיעות בצבע ענבר, כי כל
+      הישויות שלהן מועתקות קודם למחשב שלך. זה עלול לקחת זמן.</li>
+      <li>רסטר מקובץ. רסטר משירות רשת, כמו WMS ו‑XYZ, מופיע באפור, כי אין קובץ
+      להמיר.</li>
+    </ul>
+    <h3>הכפתורים</h3>
+    <div class="rows">
+      <div class="row"><div><span class="ui">Refresh from project</span></div><div>קורא את הפרויקט מחדש, אחרי שהוספת שכבות ב‑QGIS, שינית להן שם או העברת אותן.</div></div>
+      <div class="row"><div><span class="ui">Add files...</span></div><div>מפרסם קבצים שלא נמצאים בפרויקט, כמו SHP,‏ GPKG,‏ GeoJSON,‏ KML,‏ CSV ו‑GeoTIFF. קובץ ZIP הופך לתיקייה עם כל השכבות שבתוכו.</div></div>
+      <div class="row"><div><span class="ui">Add folder...</span></div><div>מפרסם את כל קובצי ה‑GIS שבתיקייה. תיקיות המשנה הופכות לתיקיות בקטלוג.</div></div>
+      <div class="row"><div><span class="ui">Add URLs...</span></div><div>
+        <p>מוריד קבצים מכתובות אינטרנט ומפרסם אותם. כותבים כתובת אחת בכל שורה. כדי לבחור תיקייה, מוסיפים טאב (או שני רווחים) ואת נתיב התיקייה:</p>
+<pre>https://example.com/roads.zip	transport/main
+https://example.com/parks.geojson</pre></div></div>
+      <div class="row"><div><span class="ui">Remove added</span></div><div>מסיר מהרשימה את הקבצים, התיקיות או הכתובות שסימנת.</div></div>
+    </div>
+    <p>קבצים שלא נמצאים בפרויקט מקבלים בפעם הראשונה סגנון ברירת מחדל של QGIS.
+    בפרסומים הבאים נשמר הסגנון שיש לשכבה בקטלוג.</p>
+  </div>
+</section>
+
+<section id="publish">
+  <div class="step-head"><span class="step-num">חלק <strong>6</strong></span><h2>הפרסום: <bdi>Publish</bdi></h2></div>
+  <div class="step-body">
+    <p>החץ שבצד הכפתור בוחר מה הכפתור יעשה. רק לחיצה על הכפתור עצמו
+    מפרסמת.</p>
+    <div class="rows">
+      <div class="row"><div><span class="ui">Publish and download QLR</span></div><div>קודם שואל איפה לשמור את קובץ ה‑QLR של כל הקטלוג, אחר כך מפרסם ושומר אותו.</div></div>
+      <div class="row"><div><span class="ui">Publish only</span></div><div>מפרסם בלי לשמור קובץ במחשב.</div></div>
+    </div>
+    <h3>מה מקבל גרסה חדשה</h3>
+    <p>הפלאגין ממיר את השכבות המסומנות ומשווה אותן לגרסה האחרונה בקטלוג. השורה
+    בתחתית החלון מסכמת את התוצאה:</p>
+    <div class="rows">
+      <div class="row"><div><bdi>New versions</bdi></div><div>שכבות חדשות, ושכבות שהנתונים שלהן השתנו.</div></div>
+      <div class="row"><div><bdi>style only</bdi></div><div>הנתונים זהים והסגנון השתנה. הסגנון של הגרסה האחרונה מתעדכן, בלי גרסה חדשה.</div></div>
+      <div class="row"><div><bdi>unchanged</bdi></div><div>שום דבר לא השתנה, ולכן שום דבר לא הועלה.</div></div>
+      <div class="row"><div><bdi>deleted</bdi></div><div>גרסאות קודמות שנמחקו, לפי הבחירה שלך בניהול הגרסאות.</div></div>
+      <div class="row"><div><bdi>errors</bdi></div><div>שכבות שלא פורסמו. הסיבות מופיעות באזור הפירוט.</div></div>
+    </div>
+    <p>לכן אפשר לסמן בכל פעם את כל השכבות. רק מה שהשתנה עולה לשרת.</p>
+    <h3>מה הפלאגין שואל</h3>
+    <p>לפני יצירת קטלוג חדש, מחיקת גרסה קודמת, שינויים בקטלוג או השמטה של ישויות,
+    הפלאגין מציג בדיוק מה עומד לקרות ומחכה לתשובה שלך.</p>
+    <p>אפשר להמשיך לעבוד ב‑QGIS בזמן הפרסום. <span class="ui">Cancel</span> עוצר
+    אותו, והשכבות שבתהליך פרסום נשארות בקטלוג כמו שהיו. השינויים מצד ימין
+    מתבצעים ראשונים, ולכן ייתכן שהם כבר נעשו.</p>
+    <div class="note"><b>מה מתפרסם עם השכבה</b>
+    <p>הנתונים והמראה שלה: סמלים, תוויות, אייקונים וכל הסגנונות ששמורים בה.
+    טפסים, פעולות, הערות ונתיבים של קבצים במחשב שלך לא מתפרסמים.</p></div>
+  </div>
+</section>
+
+<section id="published">
+  <div class="step-head"><span class="step-num">חלק <strong>7</strong></span><h2>מה יש בקטלוג: <bdi>Published in this catalog</bdi></h2></div>
+  <div class="step-body">
+    <p>צד ימין של החלון מציג את הקטלוג כפי שהוא בשרת. פותחים שכבה כדי לראות את
+    הגרסאות שלה.</p>
+    <div class="rows">
+      <div class="row"><div><span class="ui">Rename / move...</span></div><div>נותן לשכבה שם אחר או תיקייה אחרת, או מעביר תיקייה שלמה. אפשר גם לגרור שכבות ותיקיות ברשימה.</div></div>
+      <div class="row"><div><span class="ui">Version numbers...</span></div><div>מתקן את מספרי הגרסאות של שכבה אחת, וקובע את המספר של הגרסה הבאה. אפשר גם לגרור גרסה למעלה או למטה בתוך השכבה שלה.</div></div>
+      <div class="row"><div><span class="ui">Delete</span></div><div>מוחק את הגרסאות שסימנת, או שכבות שלמות עם כל הגרסאות שלהן. אם מוחקים את הגרסה האחרונה, זו שלפניה הופכת לאחרונה.</div></div>
+      <div class="row"><div><span class="ui">Check server</span></div><div>משווה את הקטלוג לקבצים שבאמת נמצאים בדלי. הוא מדווח על קבצים חסרים, על קבצים ששונו מחוץ לפלאגין ועל שאריות, ומציע למחוק את השאריות.</div></div>
+      <div class="row"><div><span class="ui">Copy URL</span></div><div>בתפריט של קליק ימני. לשכבה: הכתובת הקבועה. לגרסה: הכתובת של הגרסה הזו בלבד.</div></div>
+    </div>
+    <h3>השינויים מחכים ל‑Publish</h3>
+    <p>שינוי שם, העברה, שינוי מספרים ומחיקה לא נוגעים בשרת מיד. הרשימה מראה מה
+    ישתנה, <strong>והשינויים נעשים רק כשלוחצים על Publish</strong>. עד אז,
+    <span class="ui">Undo last</span> מבטל את השינוי האחרון
+    ו‑<span class="ui">Discard all</span> מבטל את כולם.</p>
+    <figure>
+      <img src="img/changes_he.png" alt="צד ימין של החלון עם שלושה שינויים שמחכים לפרסום">
+      <figcaption>שלושה שינויים שמחכים ל‑Publish. מה שיימחק מופיע בקו
+      חוצה.</figcaption>
+    </figure>
+    <div class="note warn"><b>ייתכן שאחרים משתמשים בכתובת הישנה</b>
+    <p>כששכבה מקבלת שם אחר, עוברת מקום או נמחקת, פרויקטים וקישורים שמשתמשים בכתובת
+    הישנה שלה מפסיקים לטעון אותה. כשמספרי גרסאות משתנים, פרויקטים שמשתמשים בגרסה
+    מסוימת מקבלים נתונים אחרים. אחרי Publish אי אפשר לשחזר מה שנמחק.</p></div>
+  </div>
+</section>
+
+<section id="readers">
+  <div class="step-head"><span class="step-num">חלק <strong>8</strong></span><h2>שיתוף הקטלוג</h2></div>
+  <div class="step-body">
+    <p>הקוראים צריכים רק QGIS. הם לא צריכים את הפלאגין, חשבון Cloudflare או
+    מפתח.</p>
+    <h3>כל הקטלוג</h3>
+    <ol>
+      <li>לוחצים על <span class="ui">Copy QLR URL</span> ושולחים את הכתובת, או שולחים
+      את קובץ ה‑QLR ששמרת.</li>
+      <li>הקורא פותח את הכתובת בדפדפן, שומר את הקובץ וגורר אותו ל‑QGIS.</li>
+    </ol>
+    <h3>שכבה אחת</h3>
+    <p>לוחצים קליק ימני על השכבה ובוחרים <span class="ui">Copy URL</span>. ב‑QGIS
+    הקורא פותח את <span class="path">Layer &gt; Data Source Manager</span>, בוחר
+    Vector או Raster, קובע את סוג המקור
+    ל‑<span class="ui">Protocol: HTTP(S), cloud, etc.</span> ומדביק את הכתובת. שכבה
+    שנטענת כך מגיעה בלי הסגנון שלה.</p>
+    <p>כדי לקבל שכבה אחת עם הסגנון, מחליפים את הסיומת של הכתובת
+    ל‑<code>.qlr</code>. למשל, במקום <code>Roads.fgb</code> כותבים
+    <code>Roads.qlr</code>. פותחים את הכתובת בדפדפן, שומרים את הקובץ וגוררים אותו
+    ל‑QGIS.</p>
+    <h3>מה הקוראים מקבלים אחרי עדכון</h3>
+    <ul>
+      <li><strong>נתונים חדשים</strong> מגיעים מעצמם בפעם הבאה שפותחים את הפרויקט, כי
+      השכבות משתמשות בכתובת הקבועה.</li>
+      <li><strong>סגנונות חדשים ושכבות חדשות</strong> לא מגיעים מעצמם. תוכן קובץ
+      ה‑QLR מועתק לפרויקט כשפותחים אותו, ולכן הקורא צריך לפתוח שוב את קובץ
+      ה‑QLR.</li>
+      <li>שכבה שהייתה פתוחה ב‑QGIS בזמן הפרסום עלולה להציג תערובת של נתונים ישנים
+      וחדשים, עד שמפעילים את QGIS מחדש.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="export">
+  <div class="step-head"><span class="step-num">חלק <strong>9</strong></span><h2>פרויקט שקורא מהקטלוג: <bdi>Export catalog to project</bdi></h2></div>
+  <div class="step-body">
+    <p>הופך את הפרויקט הפתוח לפרויקט שקורא את השכבות שלו מהקטלוג, במקום מהקבצים
+    המקומיים. כך אפשר לשתף פרויקט שלם, עם ה‑layouts וה‑map themes שלו.</p>
+    <p>שכבה בפרויקט מותאמת לשכבה בקטלוג עם אותן תיקיות (כולל ה‑Prefix) ואותו שם. רק
+    מקור הנתונים שלה משתנה, לכתובת הקבועה. הסגנון, התוויות והטפסים נשארים.</p>
+    <figure>
+      <img src="img/export_he.png" alt="רשימת השכבות שיוחלפו ואלה שלא">
+      <figcaption>הרשימה מציגה כל שכבה, ולמה שכבה מסוימת לא תוחלף. כדי להשאיר שכבה
+      כמו שהיא, מורידים ממנה את הסימון.</figcaption>
+    </figure>
+    <div class="rows">
+      <div class="row"><div><span class="ui">Replace...</span></div><div>קודם שואל איפה לשמור גיבוי של הפרויקט כמו שהוא עכשיו. אחר כך מחליף את השכבות ושומר את קובץ הפרויקט עצמו.</div></div>
+      <div class="row"><div><span class="ui">Save as copy...</span></div><div>שומר את הפרויקט עם השכבות שהוחלפו כקובץ חדש, בכל מקום שרוצים. הקובץ המקורי לא משתנה, והפרויקט הפתוח הוא עכשיו ההעתק.</div></div>
+    </div>
+    <div class="note"><b>לפני שמייצאים</b>
+    <p>קודם מפרסמים. הפרויקט שנוצר מציג את מה שיש בשרת, ולכן שינויים מקומיים שלא
+    פורסמו לא יופיעו בו.</p>
+    <p>שכבות מהשרת הן לקריאה בלבד. כדי לערוך, חוזרים לפרויקט המקורי או לגיבוי,
+    ומפרסמים שוב.</p></div>
+    <p>הכפתור כבוי כל עוד שינויים בצד ימין מחכים ל‑Publish.</p>
+  </div>
+</section>
+
+<section id="settings">
+  <div class="step-head"><span class="step-num">חלק <strong>10</strong></span><h2>הגדרות ועזרה</h2></div>
+  <div class="step-body">
+    <p>ארבעת שדות השרת מוסברים ב<a href="#mapping">פרק א, שלב 7</a>.</p>
+    <div class="rows">
+      <div class="row"><div><span class="ui">Create one QLR file...</span></div><div>שומר בקטלוג קובץ QLR אחד עם כל השכבות, ומעדכן אותו בכל שינוי. כשהאפשרות כבויה, הכפתור רק מפרסם, <span class="ui">Copy QLR URL</span> כבוי, וקובץ QLR שכבר נמצא בקטלוג מוסר בשינוי הבא.</div></div>
+      <div class="row"><div><span class="ui">Save settings</span></div><div>שומר את ההגדרות לפעם הבאה.</div></div>
+      <div class="row"><div><span class="ui">Test connection</span></div><div>בודק שאפשר להגיע עם המפתחות האלה לדלי שרשום בלשונית Catalog.</div></div>
+      <div class="row"><div><span class="ui">Help</span></div><div>פותח וסוגר את לוח ההסברים הקצרים, ליד הלשוניות. גוררים את הקצה שלו כדי לשנות את הרוחב.</div></div>
+    </div>
+    <div class="note warn"><b>המפתח הסודי נשמר כטקסט גלוי</b>
+    <p>הוא נשמר בהגדרות של QGIS במחשב שלך. במחשב משותף כדאי להשתמש במפתח שמוגבל
+    לדלי אחד.</p></div>
+  </div>
+  <figure class="wide">
+    <a href="img/settings.png"><img src="img/settings.png" alt="הלשונית Settings עם לוח העזרה פתוח"></a>
+    <figcaption>הלשונית <bdi>Settings</bdi>, עם לוח העזרה פתוח.</figcaption>
+  </figure>
+</section>
+
+<section id="files">
+  <div class="step-head"><span class="step-num">חלק <strong>11</strong></span><h2>הקבצים בדלי</h2></div>
+  <div class="step-body">
+    <p>לעבודה היומיומית אין צורך בזה. זה עוזר כשמסתכלים על הדלי ב‑Cloudflare, או
+    קוראים את הקטלוג בתוכנה אחרת.</p>
+<pre>my-gis-layers/                      <i>the bucket</i>
+└─ city-maps/                       <i>the catalog</i>
+   ├─ _barrel/manifest.json
+   ├─ _connections.qlr
+   ├─ _connections.csv
+   └─ Transport/
+      ├─ Roads.fgb                  <i>latest version</i>
+      ├─ Roads.qml, Roads.qlr
+      └─ _history/
+         ├─ Roads_v2.fgb            <i>version 2</i>
+         └─ Roads_v3.fgb            <i>version 3 = latest</i></pre>
+    <div class="rows">
+      <div class="row"><div><code>manifest.json</code></div><div>רשימת השכבות והגרסאות. הפלאגין קורא ממנה את הקטלוג.</div></div>
+      <div class="row"><div><code>_connections.qlr</code></div><div>כל השכבות, לפתיחה ב‑QGIS.</div></div>
+      <div class="row"><div><code>_connections.csv</code></div><div>כל הכתובות, לפתיחה ב‑Excel.</div></div>
+      <div class="row"><div><code>Roads.fgb</code></div><div>הכתובת הקבועה של השכבה. לידה נמצאים הסגנון (<code>.qml</code>) וקובץ QLR של השכבה הזו בלבד.</div></div>
+      <div class="row"><div><code>_history</code></div><div>הגרסאות הממוספרות, כל אחת עם הסגנון וקובץ ה‑QLR שלה.</div></div>
+    </div>
+    <p>הגרסה האחרונה נשמרת פעמיים: בכתובת הקבועה וכגרסה ממוספרת. כדאי להביא את זה
+    בחשבון כשמעריכים נפח אחסון.</p>
+    <div class="note warn"><b>לא לשנות את הקבצים האלה ידנית</b>
+    <p>משנים ומוחקים שכבות דרך הפלאגין, כדי שרשימת השכבות תישאר נכונה. אם קבצים
+    שונו בכל זאת, <span class="ui">Check server</span> מראה את ההבדלים.</p></div>
+  </div>
+</section>
+
+<section id="problems">
+  <div class="step-head"><span class="step-num">חלק <strong>12</strong></span><h2>כשמשהו לא עובד</h2></div>
+  <div class="step-body">
+    <div class="rows">
+      <div class="row"><div><bdi>The public URL does not work</bdi></div><div>בודקים שהכתובת שייכת לדלי הזה ושהגישה הציבורית פתוחה (<a href="#public">פרק א, שלב 5</a>). אם מפרסמים עם כתובת שגויה, הקישורים שיתפרסמו יהיו שבורים.</div></div>
+      <div class="row"><div><bdi>The bucket could not be read</bdi></div><div>בודקים את ההגדרות עם <span class="ui">Test connection</span>. הסיבות הרגילות: <bdi>endpoint</bdi> שגוי, מפתח של דלי אחר, או מפתח שנמחק.</div></div>
+      <div class="row"><div>העברית משובשת</div><div>
+        <p>הפלאגין מפרסם את הטקסט כמו שהוא מופיע בטבלת המאפיינים ב‑QGIS. אם הוא משובש שם, פותחים את <span class="path">Layer Properties &gt; Source</span>, בוחרים את קידוד הנתונים הנכון (בקבצים עבריים ישנים בדרך כלל <code>windows-1255</code>), ומפרסמים שוב.</p>
+        <p>בקבצים שנוספו עם <span class="ui">Add files...</span> הקידוד נלקח מקובץ ה‑<code>.cpg</code> שליד ה‑shapefile. בלי קובץ כזה הקידוד הוא <bdi>UTF-8</bdi>.</p></div></div>
+      <div class="row"><div><bdi>Some features would be lost</bdi></div><div>בשכבה שיש בה גם ישויות עם גאומטריה וגם ישויות בלי, FlatGeobuf לא יכול להחזיק את אלה שבלי. בוחרים לשכבה הזו GeoParquet. אם היא כבר בקטלוג, מפרסמים אותה בשם אחר, כי הפורמט שלה קבוע.</div></div>
+      <div class="row"><div>שכבה מסומנת <bdi>new</bdi> למרות שכבר פורסמה</div><div>הקבוצות, השם או ה‑Prefix לא זהים למה שהיו בפרסום. השכבה מזוהה לפי שלושתם.</div></div>
+      <div class="row"><div><bdi>Layers that were moved or deleted</bdi></div><div>סימנת שכבה שנמצאת עכשיו במקום אחר בקטלוג, או שמחקת אותה בצד ימין. <strong>No</strong> משאיר אותה בחוץ, <strong>Yes</strong> מפרסם אותה כשכבה חדשה במקום הישן.</div></div>
+      <div class="row"><div><bdi>The waiting changes were dropped</bdi></div><div>מישהו אחר שינה בינתיים את אותן שכבות בשרת. בודקים שוב את הקטלוג, וחוזרים על השינויים שעדיין נחוצים.</div></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <span><bdi>R2 Spatial Sync</bdi> · דצמבר 2026</span>
+  <a href="https://developers.cloudflare.com/r2/" target="_blank" rel="noopener">התיעוד של Cloudflare R2</a>
+</footer>
+
+</main>
+</body>
+</html>
