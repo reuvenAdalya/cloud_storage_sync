@@ -26,7 +26,7 @@ class R2SpatialSyncPlugin:
 
     def initGui(self):  # noqa: N802 (QGIS API name)
         icon = QIcon(self._icon_path)
-        self.action = QAction(icon, "Sync layers to R2", self.iface.mainWindow())
+        self.action = QAction(icon, "Publish layers to an R2 catalog", self.iface.mainWindow())
         self.action.triggered.connect(self.run)
         self.iface.addToolBarIcon(self.action)
         self.iface.addPluginToWebMenu(MENU, self.action)
@@ -37,6 +37,8 @@ class R2SpatialSyncPlugin:
             self.iface.removeToolBarIcon(self.action)
             self.action = None
         if self.dialog is not None:
+            if self.dialog.catalog_tab.draft is not None:
+                self.dialog.catalog_tab.draft.clear()    # too late to ask
             self.dialog.close()
             self.dialog = None
 
@@ -45,7 +47,7 @@ class R2SpatialSyncPlugin:
         if self.dialog is None:
             self.dialog = R2SyncDialog(self.iface, self.iface.mainWindow())
         else:
-            self.dialog._refresh_layer_tree()
+            self.dialog.refresh()
         self.dialog.show()
         self.dialog.raise_()
         self.dialog.activateWindow()

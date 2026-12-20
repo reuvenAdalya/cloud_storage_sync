@@ -4,11 +4,6 @@
 __pycache__/
 *.py[cod]
 
-# Vendored boto3 is downloaded at runtime by vendor_bootstrap.py — never
-# commit it (it is large and platform-specific). Keep the folder present.
-vendor/*
-!vendor/.gitkeep
-
 # OS / editor cruft
 .DS_Store
 Thumbs.db

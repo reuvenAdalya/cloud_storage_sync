@@ -74,6 +74,34 @@ def parquet_driver_available():
         return False
 
 
+def available_vector_formats():
+    return [f for f in VECTOR_FORMATS
+            if f != "parquet" or parquet_driver_available()]
+
+
+def _open_layer(path, layer_name=None):
+    """(dataset, layer). Keep the dataset: the layer dies with it."""
+    ds = ogr.Open(path, 0)
+    layer = ds.GetLayerByName(layer_name) if layer_name else None
+    return ds, layer or ds.GetLayer(0)
+
+
+def is_utf8(encoding):
+    """No name counts as UTF-8 too: that is what GDAL is told to expect."""
+    return encoding.upper().replace("-", "") in ("", "UTF8")
+
+
+def encoding_from_cpg(path, layer_name):
+    """The encoding that a shapefile's .cpg file names, or ""."""
+    _ds, layer = _open_layer(path, layer_name)
+    return layer.GetMetadataItem("ENCODING_FROM_CPG", "SHAPEFILE") or ""
+
+
+def _is_plain_table(path, layer_name):
+    _ds, layer = _open_layer(path, layer_name)
+    return layer.GetGeomType() == ogr.wkbNone
+
+
 def convert_vector(src_path, layer_name, dest_path, fmt=DEFAULT_VECTOR_FORMAT,
                    target_crs=None, is_canceled=None):
     """Convert one OGR layer to the chosen streamable vector format.
@@ -84,10 +112,15 @@ def convert_vector(src_path, layer_name, dest_path, fmt=DEFAULT_VECTOR_FORMAT,
     """
     spec = VECTOR_FORMATS.get(fmt) or VECTOR_FORMATS[DEFAULT_VECTOR_FORMAT]
     layers = [layer_name] if layer_name else None
+    creation = list(spec["lco"])
+    if spec["driver"] == "FlatGeobuf" and _is_plain_table(src_path, layer_name):
+        # FlatGeobuf rejects rows without geometry while it builds a spatial
+        # index, so a table would come out empty. It has nothing to index.
+        creation = ["SPATIAL_INDEX=NO"]
     opts = dict(
         format=spec["driver"],
         geometryType="PROMOTE_TO_MULTI",
-        layerCreationOptions=list(spec["lco"]),
+        layerCreationOptions=creation,
         skipFailures=True,
         layers=layers,
         callback=_progress_callback(is_canceled),
@@ -112,11 +145,19 @@ def convert_vector(src_path, layer_name, dest_path, fmt=DEFAULT_VECTOR_FORMAT,
     result = None  # flush/close
 
 
-def convert_vector_to_fgb(src_path, layer_name, dest_path,
-                          target_crs=None, is_canceled=None):
-    """Backward-compatible wrapper: convert to FlatGeobuf."""
-    convert_vector(src_path, layer_name, dest_path, "fgb",
-                   target_crs, is_canceled)
+def lost_features(src_path, layer_name, dest_path):
+    """(source count, result count) if they differ, else None.
+
+    Also None when the source cannot tell how many features it has.
+    """
+    try:
+        src_ds, src = _open_layer(src_path, layer_name)
+        dest_ds, dest = _open_layer(dest_path)
+        before, after = src.GetFeatureCount(), dest.GetFeatureCount()
+        del src, dest, src_ds, dest_ds
+    except RuntimeError:
+        return None
+    return (before, after) if 0 <= before != after else None
 
 
 def convert_raster_to_cog(src_path, dest_path, target_crs=None,

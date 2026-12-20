@@ -1,72 +1,83 @@
-# R2 Spatial Sync — QGIS plugin
+# R2 Spatial Sync: a QGIS plugin
 
-Sync local layers to an S3-compatible static file server (Cloudflare R2 / AWS /
-etc.) and turn them into live, streamable QGIS layers via `/vsicurl/`.
+Publishes QGIS layers to a catalog in an S3-compatible bucket (Cloudflare R2),
+keeps the versions of every layer, and gives readers addresses that QGIS opens
+straight from the cloud. Readers need only QGIS, not the plugin.
 
-Compatible with **QGIS 3.44+ and QGIS 4** (Qt5/Qt6, marked `supportsQt6=True`).
+**Full guide**, including the Cloudflare setup:
+[English](docs/guide_en.html) · [עברית](docs/guide_he.html). GitHub shows the
+source of these pages; to read them, open the files from the `docs` folder in a
+browser, or use the links in the plugin's Help panel.
 
 ## What it does
-1. Pick the layers to sync — from the project tree (groups become folders on
-   the server), from individual files, or from a whole folder.
-2. Optionally reproject everything to a chosen CRS (default: keep as-is).
-3. Convert vectors to **FlatGeobuf** (with `SPATIAL_INDEX`) and rasters to
-   **COG (GeoTIFF)** using the bundled GDAL Python bindings.
-4. Upload to the bucket, preserving the folder structure.
-5. Optional **MIRROR** mode — delete server objects that are not part of the
-   current upload (with a confirmation dialog).
-6. Build a **QLR** layer-definition file that keeps the original symbology of
-   project layers (default symbology for external sources) but points every
-   `<datasource>` at the cloud copy via `/vsicurl/`.
-7. Build a **CSV** manifest of layer names and server URLs
-   (UTF-8 with BOM, so Excel opens Hebrew / other non-ASCII names correctly).
-8. Stage indicator (convert / upload / mirror), live log, and a cancel button.
 
-Folder, layer and group names can be in any language (Hebrew is fully
-supported in file/folder names, QLR group labels and the CSV).
+- **Catalogs.** Layers are published into a catalog, which is a top-level folder
+  of the bucket. The layer groups of the project become folders in it.
+- **Formats.** Vector layers become FlatGeobuf or GeoParquet, rasters become
+  cloud optimized GeoTIFF. A layer can be converted to another CRS.
+- **Versions.** Changed data creates a new version. Unchanged layers are not
+  uploaded again, and a change of style alone only updates the style. Every layer
+  has a permanent address that always gives the latest version, and every version
+  has an address of its own.
+- **Styles.** Symbols, labels, icons and all the saved styles of a layer are
+  published with it. Actions, forms, notes and local paths are left out.
+- **Managing a catalog.** Rename, move, renumber and delete layers and versions.
+  These changes wait until Publish is pressed.
+- **Sharing.** One QLR file opens the whole catalog in QGIS. A CSV lists all the
+  addresses.
+- **Export catalog to project.** Switches the layers of the open project to the
+  catalog, with a backup or as a copy.
+
+Names can be in any language, including Hebrew.
 
 ## Requirements
-- QGIS 3.44+ (GDAL 3.1+ — bundled with QGIS).
-- The **boto3** Python library — but you don't need to install it yourself.
-  The first time you open the plugin's Settings tab, click "Download boto3";
-  the plugin will fetch the wheels directly from PyPI into its own folder
-  (no pip, no admin rights, no changes to your QGIS Python environment).
 
-  An internet connection is needed only for this one-time setup. If the
-  download is blocked by a firewall/proxy, the dialog will show exactly
-  which step failed. After the first successful run, boto3 is loaded
-  automatically every time QGIS starts.
-
-  **Important:** while the wheels are downloading the QGIS window may appear
-  frozen for one to two minutes. This is normal — do not close QGIS or
-  click anything until the dialog reports completion.
+QGIS 3.44 or later. The code supports Qt5 and Qt6; so far it was tested with QGIS
+3.44 (Qt5) on Windows. boto3 is included in the `vendor` folder, so nothing is
+downloaded.
 
 ## Installation
-1. Zip the `r2_spatial_sync` folder (or use the provided ZIP).
-2. In QGIS: Plugins → Manage and Install Plugins → Install from ZIP.
-3. Enable the plugin. An icon appears in the toolbar and under the Web menu.
 
-## Server settings (Settings tab)
-- `R2_BUCKET` — bucket name.
-- `R2_ENDPOINT` — for R2: `https://<account-id>.r2.cloudflarestorage.com`.
-- `R2_PUBLIC_URL` — the public address objects are served from
-  (for example `https://pub-xxxx.r2.dev`, or a custom domain).
-- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` — from an R2 API Token
-  (write permission required for uploads / mirror delete).
-- `AWS_DEFAULT_REGION` — leave `auto` for R2.
-- Prefix — optional sub-folder inside the bucket.
+1. Put the `r2_spatial_sync` folder in a ZIP file. The folders `.git`, `tests`
+   and `tools` are not needed in it.
+2. In QGIS: Plugins > Manage and Install Plugins > Install from ZIP.
+3. Open the plugin from the toolbar or from the Web menu, and fill in the
+   Settings tab. The guide explains where every value comes from.
 
-## Notes and limitations
-- The Secret Access Key is stored in QSettings as plain text (same as most
-  S3 GUI tools). For higher security you can later migrate credentials to
-  the QGIS authentication database (`QgsAuthManager`).
-- The QLR includes every layer that was synced. Project layers keep their
-  current symbology; external file / folder sources get QGIS's default
-  symbology (loaded from the locally-converted FGB / COG file).
-- Groups with the same name from different sources (project tree, files,
-  folders) are merged into a single QLR group.
-- Conversion runs on the layer's data source. Memory / filtered vector
-  layers are materialised first to a temporary GeoPackage (honouring the
-  subset filter) and then converted to FGB.
-- For QGIS to stream from `/vsicurl/`, the bucket must allow anonymous read
-  access (in R2 that means the `pub-*.r2.dev` public dev URL, or a custom
-  domain with R2 public access enabled).
+## Good to know
+
+- The bucket must have public access (an r2.dev address or a custom domain).
+  Everything that is published can be downloaded by anyone who has the address.
+- The Secret Access Key is stored in the QGIS settings as plain text.
+
+## Files in the bucket
+
+```
+<catalog>/_barrel/manifest.json        list of layers and versions
+<catalog>/_connections.qlr, .csv       all the layers, all the addresses
+<catalog>/<folders>/<layer>.fgb        latest version, permanent address
+<catalog>/<folders>/<layer>.qml, .qlr  its style, and a QLR of this layer
+<catalog>/<folders>/_history/          every version: <layer>_v2.fgb, .qml, .qlr
+```
+
+Vector layers are `.fgb` or `.parquet`, rasters are `.tif`.
+
+## Development
+
+| File | Role |
+|---|---|
+| `catalog.py`, `draft.py` | The catalog on the server, and the changes that wait for Publish |
+| `r2_client.py` | S3 requests |
+| `layer_collector.py`, `conversion.py`, `layer_prepare.py`, `layer_xml.py` | From a QGIS layer to the files that are uploaded |
+| `dialog.py`, `catalog_tab.py`, `layer_picker.py`, `published_tree.py`, `project_switch.py`, `urls_dialog.py`, `help_text.py` | The window |
+| `tasks.py` | Background work |
+| `docs/` | The guide, in two languages |
+| `tools/build_vendor.py` | Rebuilds `vendor` from pinned versions |
+
+The tests need no server and no QGIS window. Run them from the folder that
+contains `r2_spatial_sync`, with the Python of QGIS:
+
+```
+python r2_spatial_sync/tests/test_catalog.py
+python r2_spatial_sync/tests/test_layer_xml.py
+```

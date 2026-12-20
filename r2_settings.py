@@ -13,15 +13,32 @@ from qgis.PyQt.QtCore import QSettings
 GROUP = "R2SpatialSync"
 
 # key -> default value
-_DEFAULTS = {
-    "bucket": "",
-    "endpoint": "",          # e.g. https://<accountid>.r2.cloudflarestorage.com
-    "public_url": "",        # e.g. https://pub-xxxx.r2.dev  or a custom domain
-    "access_key": "",
-    "secret_key": "",
-    "region": "auto",        # R2 ignores regions; "auto" is the safe default
-    "extra_prefix": "",      # optional key prefix (sub-folder) inside the bucket
-}
+_DEFAULTS = dict.fromkeys((
+    "bucket",
+    "endpoint",          # e.g. https://<accountid>.r2.cloudflarestorage.com
+    "public_url",        # e.g. https://pub-xxxx.r2.dev  or a custom domain
+    "access_key",
+    "secret_key",
+    "region",
+    "catalog",           # name of the catalog = its folder in the bucket
+    "prefix",            # optional folders inside the catalog
+    "vector_format",     # default for new layers: "fgb" / "parquet"
+    "crs",               # default target CRS, "" = keep each layer's own
+    "versioning",        # default for a new catalog: "keep" / "replace"
+    "window",            # size and place of the window
+    "make_qlr",          # keep one QLR with all the layers in the catalog
+    "download_qlr",      # the publish button also saves that QLR locally
+    "qlr_folder",        # where such a QLR was last saved on this computer
+    "backup_folder",     # where the last backup of a switched project went
+    "copy_folder",       # where the last switched copy of a project went
+    "help_visible",      # the help panel is open
+    "help_width",        # and this wide
+), "")
+_DEFAULTS["region"] = "auto"   # R2 ignores regions; "auto" is the safe default
+_DEFAULTS["make_qlr"] = True
+_DEFAULTS["download_qlr"] = True
+_DEFAULTS["help_visible"] = True
+_DEFAULTS["help_width"] = 300
 
 
 class R2Settings:
@@ -37,15 +54,16 @@ class R2Settings:
         finally:
             self._s.endGroup()
 
+    def flag(self, key):
+        """A yes/no setting; an INI file gives it back as text."""
+        return str(self.get(key)).lower() in ("true", "1")
+
     def set(self, key, value):
         self._s.beginGroup(GROUP)
         try:
             self._s.setValue(key, value)
         finally:
             self._s.endGroup()
-
-    def as_dict(self):
-        return {k: self.get(k) for k in _DEFAULTS}
 
     # --- per-bucket Public URL memory -------------------------------------
     # Cloudflare assigns a distinct pub-<hash>.r2.dev to every bucket and it
@@ -79,18 +97,19 @@ class R2Settings:
             if k in _DEFAULTS:
                 self.set(k, v)
 
-    # --- validation -------------------------------------------------------
-    def missing_required(self):
-        """Return a list of human-readable names of missing required fields."""
-        required = {
-            "bucket": "Bucket name",
-            "endpoint": "Endpoint URL",
-            "public_url": "Public URL",
-            "access_key": "Access Key ID",
-            "secret_key": "Secret Access Key",
-        }
-        missing = []
-        for key, label in required.items():
-            if not str(self.get(key)).strip():
-                missing.append(label)
-        return missing
+
+# What publishing needs, and how the fields are called in the dialog.
+REQUIRED = (
+    ("bucket", "Bucket"),
+    ("public_url", "Public URL"),
+    ("catalog", "Catalog"),
+    ("endpoint", "R2_ENDPOINT (Settings tab)"),
+    ("access_key", "AWS_ACCESS_KEY_ID (Settings tab)"),
+    ("secret_key", "AWS_SECRET_ACCESS_KEY (Settings tab)"),
+)
+
+
+def missing(values, optional=()):
+    """Labels of the required fields that are empty in `values`."""
+    return [label for key, label in REQUIRED
+            if key not in optional and not str(values.get(key) or "").strip()]
