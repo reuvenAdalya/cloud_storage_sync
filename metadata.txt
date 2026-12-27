@@ -10,6 +10,7 @@ author=Reuven Kost
 email=reuvenkost@gmail.com
 tracker=https://github.com/reuvenAdalya/cloud_storage_sync/issues
 repository=https://github.com/reuvenAdalya/cloud_storage_sync
+homepage=https://github.com/reuvenAdalya/cloud_storage_sync
 experimental=True
 deprecated=False
 hasProcessingProvider=no
