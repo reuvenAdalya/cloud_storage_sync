@@ -27,7 +27,9 @@ from .catalog import KEEP, REPLACE, ltr
 from .layer_collector import sanitize_name
 from .urls_dialog import AddUrlsDialog
 
-FORMATS = {"fgb": "FlatGeobuf", "parquet": "GeoParquet", "cog": "GeoTIFF"}
+FORMATS = {"fgb": "FlatGeobuf", "parquet": "GeoParquet",
+           "geojson": "GeoJSON (interop)", "csv": "CSV (table only)",
+           "cog": "GeoTIFF"}
 VERSIONING = {KEEP: "Manage versions", REPLACE: "Delete previous"}
 
 _LAYER, _FORMAT, _CRS, _VERSIONING, _STATUS = range(5)

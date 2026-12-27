@@ -157,11 +157,14 @@ class CatalogTab(QWidget):
         self.f_prefix.textChanged.connect(lambda _text: self._show_target())
 
         self.f_format = QComboBox()
+        _format_labels = {
+            "fgb": "FlatGeobuf (.fgb): best for maps",
+            "parquet": "GeoParquet (.parquet): smaller, best for analysis",
+            "geojson": "GeoJSON (.geojson): interop only, not for web/heavy",
+            "csv": "CSV (.csv): table only, geometry dropped",
+        }
         for fmt in conversion.available_vector_formats():
-            self.f_format.addItem(
-                {"fgb": "FlatGeobuf (.fgb): best for maps",
-                 "parquet": "GeoParquet (.parquet): smaller, best for "
-                            "analysis"}[fmt], fmt)
+            self.f_format.addItem(_format_labels.get(fmt, fmt), fmt)
         self.f_format.currentIndexChanged.connect(
             lambda _index: self._options_changed())
         self.f_crs = QgsProjectionSelectionWidget()
@@ -187,6 +190,10 @@ class CatalogTab(QWidget):
         self.lbl_target = QLabel()
         self.lbl_target.setWordWrap(True)
         self.lbl_target.setStyleSheet("color:#666;")
+        self.lbl_format_warn = QLabel()
+        self.lbl_format_warn.setWordWrap(True)
+        self.lbl_format_warn.setStyleSheet("color:#b36b00;")  # amber warning
+        self.lbl_format_warn.setVisible(False)
         for i, (label, field) in enumerate((
                 ("Bucket", self.f_bucket),
                 ("Public URL (r2.dev or custom domain)", self.f_public),
@@ -202,6 +209,7 @@ class CatalogTab(QWidget):
             grid.addWidget(field, i, 1, 1, 1 if field is self.f_catalog else 2)
         grid.addWidget(self.b_reload, 2, 2)
         grid.addWidget(self.lbl_target, 8, 0, 1, 3)
+        grid.addWidget(self.lbl_format_warn, 9, 0, 1, 3)
         grid.setColumnStretch(1, 1)
         return box
 
@@ -355,7 +363,15 @@ class CatalogTab(QWidget):
         self.picker.set_defaults(self.f_format.currentData(),
                                  self.f_crs.crs().authid(),
                                  self.f_versioning.currentData())
+        self._show_format_warning()
         self.update_buttons()
+
+    def _show_format_warning(self):
+        """Warn when the default vector format is an interop-only one
+        (GeoJSON / CSV). Per-layer overrides are labelled in the list below."""
+        warning = conversion.INTEROP_FORMATS.get(self.f_format.currentData())
+        self.lbl_format_warn.setText("\u26a0 " + warning if warning else "")
+        self.lbl_format_warn.setVisible(bool(warning))
 
     def _details(self):
         """What the catalog itself remembers, besides its layers."""

@@ -60,7 +60,9 @@ downloaded.
 <catalog>/<folders>/_history/          every version: <layer>_v2.fgb, .qml, .qlr
 ```
 
-Vector layers are `.fgb` or `.parquet`, rasters are `.tif`.
+Vector layers are `.fgb` or `.parquet` (map-ready, streamable), or — for
+non-QGIS interop only — `.geojson` (no spatial index, whole file downloaded on
+use) or `.csv` (attribute table only, geometry dropped). Rasters are `.tif`.
 
 ## Development
 

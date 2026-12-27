@@ -34,13 +34,21 @@ def _progress_callback(is_canceled):
     return cb
 
 
-# Supported streamable vector output formats. Each entry drives one
-# gdal.VectorTranslate call. Both drivers support /vsicurl/ virtual IO.
+# Supported vector output formats. Each entry drives one gdal.VectorTranslate
+# call. All of them are readable over /vsicurl/, but they are NOT equivalent:
 #   fgb     — FlatGeobuf: packed R-tree spatial index, best for interactive
 #             map streaming (fetch only the current bbox via HTTP range reads).
 #   parquet — (Geo)Parquet: columnar + ZSTD (much smaller / cheaper storage,
 #             great for analytics/interop); a covering-bbox column gives GDAL
 #             a spatial filter for /vsicurl/ reads.
+#   geojson — plain text, NO spatial index: the whole file is downloaded on
+#             every read. Only for small layers consumed by non-QGIS tools that
+#             cannot read FGB/Parquet. The driver keeps the layer's own CRS
+#             (RFC7946=NO is the GDAL default), so data is not forced to WGS84.
+#   csv     — tabular only: the geometry is DROPPED (the CSV driver writes no
+#             geometry column unless asked to). For non-QGIS systems that want
+#             just the attribute table.
+# geojson/csv exist for interop; prefer fgb/parquet for anything map-facing.
 VECTOR_FORMATS = {
     "fgb": {
         "driver": "FlatGeobuf",
@@ -52,8 +60,31 @@ VECTOR_FORMATS = {
         "ext": ".parquet",
         "lco": ["COMPRESSION=ZSTD", "WRITE_COVERING_BBOX=YES"],
     },
+    "geojson": {
+        "driver": "GeoJSON",
+        "ext": ".geojson",
+        "lco": [],
+    },
+    "csv": {
+        "driver": "CSV",
+        "ext": ".csv",
+        "lco": [],
+    },
 }
 DEFAULT_VECTOR_FORMAT = "fgb"
+
+# Formats that carry no spatial index / are unsuited to web streaming or heavy
+# layers. The UI shows a warning when one of these is picked. Keyed by format;
+# the value is why. Kept here so the warning text lives next to the specs.
+INTEROP_FORMATS = {
+    "geojson": ("GeoJSON has no spatial index: the whole file is downloaded on "
+                "every use, so it is unsuited to web streaming or heavy layers. "
+                "Use it only for small layers read by non-QGIS tools; prefer "
+                "FlatGeobuf or GeoParquet for maps."),
+    "csv": ("CSV stores tabular data only — the geographic (geometry) "
+            "information is dropped. Use it only when a non-QGIS system needs "
+            "the attribute table."),
+}
 
 
 def vector_format_ext(fmt):
@@ -74,9 +105,21 @@ def parquet_driver_available():
         return False
 
 
+def _driver_available(name):
+    try:
+        return gdal.GetDriverByName(name) is not None
+    except Exception:
+        return False
+
+
 def available_vector_formats():
-    return [f for f in VECTOR_FORMATS
-            if f != "parquet" or parquet_driver_available()]
+    """Format keys this GDAL build can actually write, in menu order.
+
+    FlatGeobuf/GeoJSON/CSV ship with every GDAL; Parquet does not, so it is
+    gated. Driver-checking each entry keeps the UI honest on any build.
+    """
+    return [f for f, spec in VECTOR_FORMATS.items()
+            if _driver_available(spec["driver"])]
 
 
 def _open_layer(path, layer_name=None):
