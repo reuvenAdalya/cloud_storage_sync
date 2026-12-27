@@ -1,7 +1,7 @@
 # Cloud Storage Sync: a QGIS plugin
 
-Publishes QGIS layers to a catalog in an S3-compatible bucket (Cloudflare R2),
-keeps the versions of every layer, and gives readers addresses that QGIS opens
+Publishes QGIS layers to a catalog in S3-compatible storage (Cloudflare R2 and
+more), keeps the versions of every layer, and gives readers addresses that QGIS opens
 straight from the cloud. Readers need only QGIS, not the plugin.
 
 **Full guide**, including the Cloudflare setup:
