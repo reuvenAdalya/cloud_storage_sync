@@ -24,9 +24,9 @@ PKG = os.path.dirname(HERE)
 sys.path[:0] = [HERE, os.path.dirname(PKG)]
 
 from fake_r2 import FakeR2  # noqa: E402
-from r2_spatial_sync import catalog as B  # noqa: E402
-from r2_spatial_sync import r2_client  # noqa: E402
-from r2_spatial_sync.draft import Draft  # noqa: E402
+from cloud_storage_sync import catalog as B  # noqa: E402
+from cloud_storage_sync import r2_client  # noqa: E402
+from cloud_storage_sync.draft import Draft  # noqa: E402
 
 QLR = ('<qlr><layer-tree-group name="" checked="Qt::Checked">'
        '<layer-tree-layer id="{i}" name="{n}" source="' + B.QLR_SOURCE + '"/>'

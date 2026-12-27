@@ -249,7 +249,7 @@ class R2Client:
                            UploadId=upload_id)
             except Exception as exc:
                 # R2 drops unfinished uploads by itself after 7 days.
-                print(f"R2 Spatial Sync: could not abort upload: {exc}")
+                print(f"Cloud Storage Sync: could not abort upload: {exc}")
             raise
 
     def copy(self, src_key: str, dst_key: str, content_type=None,

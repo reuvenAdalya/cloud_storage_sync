@@ -66,7 +66,8 @@ class CallTask(QgsTask):
 
     def log(self, text):
         self.logLine.emit(text)
-        QgsMessageLog.logMessage(text, "R2 Spatial Sync", Qgis.MessageLevel.Info)
+        QgsMessageLog.logMessage(text, "Cloud Storage Sync",
+                                 Qgis.MessageLevel.Info)
 
     def stage(self, fraction, text):
         self.setProgress(min(99.0, fraction * 100.0))

@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Persistent settings for the R2 Spatial Sync plugin.
+"""Persistent settings for the Cloud Storage Sync plugin.
 
-Stored with QSettings under the "R2SpatialSync" group. Note that the secret
+Stored with QSettings under the "CloudStorageSync" group (settings from the
+plugin's former name, "R2SpatialSync", are migrated on first use). Note that
+the secret
 access key is stored in QSettings as plain text (same as most S3 GUI tools).
 For higher security you may later migrate credentials to the QGIS
 authentication database (QgsAuthManager); the rest of the plugin only reads
@@ -10,7 +12,8 @@ the resolved values from here.
 
 from qgis.PyQt.QtCore import QSettings
 
-GROUP = "R2SpatialSync"
+GROUP = "CloudStorageSync"
+_LEGACY_GROUP = "R2SpatialSync"   # the plugin's former name; settings migrate
 
 # key -> default value
 _DEFAULTS = dict.fromkeys((
@@ -46,6 +49,30 @@ class R2Settings:
 
     def __init__(self):
         self._s = QSettings()
+        self._migrate_legacy_group()
+
+    def _migrate_legacy_group(self):
+        """Copy settings saved under the plugin's former name, once.
+
+        Runs only when the new group is empty and the old one has data, so the
+        user keeps their bucket, keys and per-bucket URLs after the rename.
+        allKeys() recurses, so the bucketUrls sub-group comes along too.
+        """
+        s = self._s
+        s.beginGroup(GROUP)
+        has_new = bool(s.allKeys())
+        s.endGroup()
+        if has_new:
+            return
+        s.beginGroup(_LEGACY_GROUP)
+        legacy = {k: s.value(k) for k in s.allKeys()}
+        s.endGroup()
+        if not legacy:
+            return
+        s.beginGroup(GROUP)
+        for key, value in legacy.items():
+            s.setValue(key, value)
+        s.endGroup()
 
     def get(self, key):
         self._s.beginGroup(GROUP)

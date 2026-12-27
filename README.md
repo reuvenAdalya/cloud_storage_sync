@@ -1,4 +1,4 @@
-# R2 Spatial Sync: a QGIS plugin
+# Cloud Storage Sync: a QGIS plugin
 
 Publishes QGIS layers to a catalog in an S3-compatible bucket (Cloudflare R2),
 keeps the versions of every layer, and gives readers addresses that QGIS opens
@@ -38,7 +38,7 @@ downloaded.
 
 ## Installation
 
-1. Put the `r2_spatial_sync` folder in a ZIP file. The folders `.git`, `tests`
+1. Put the `cloud_storage_sync` folder in a ZIP file. The folders `.git`, `tests`
    and `tools` are not needed in it.
 2. In QGIS: Plugins > Manage and Install Plugins > Install from ZIP.
 3. Open the plugin from the toolbar or from the Web menu, and fill in the
@@ -77,9 +77,9 @@ use) or `.csv` (attribute table only, geometry dropped). Rasters are `.tif`.
 | `tools/build_vendor.py` | Rebuilds `vendor` from pinned versions |
 
 The tests need no server and no QGIS window. Run them from the folder that
-contains `r2_spatial_sync`, with the Python of QGIS:
+contains `cloud_storage_sync`, with the Python of QGIS:
 
 ```
-python r2_spatial_sync/tests/test_catalog.py
-python r2_spatial_sync/tests/test_layer_xml.py
+python cloud_storage_sync/tests/test_catalog.py
+python cloud_storage_sync/tests/test_layer_xml.py
 ```

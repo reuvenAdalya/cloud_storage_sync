@@ -352,7 +352,7 @@ class Catalog:
         if int(m.get("schema") or 0) > SCHEMA:
             raise CatalogError(
                 "This catalog was written by a newer version of the plugin. "
-                "Update R2 Spatial Sync before changing it.")
+                "Update Cloud Storage Sync before changing it.")
         return m
 
     @classmethod

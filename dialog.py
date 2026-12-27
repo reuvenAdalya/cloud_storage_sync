@@ -17,13 +17,13 @@ from .catalog_tab import CatalogTab
 from .r2_settings import R2Settings
 
 
-class R2SyncDialog(QDialog):
+class CloudStorageSyncDialog(QDialog):
 
     def __init__(self, iface, parent=None):
         super().__init__(parent)
         self.iface = iface
         self.settings = R2Settings()
-        self.setWindowTitle("R2 Spatial Sync")
+        self.setWindowTitle("Cloud Storage Sync")
         self.setMinimumSize(760, 520)
 
         tabs = self.tabs = QTabWidget()

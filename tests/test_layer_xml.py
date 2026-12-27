@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
 
-from r2_spatial_sync import layer_xml  # noqa: E402
+from cloud_storage_sync import layer_xml  # noqa: E402
 
 BASE = "https://pub-x.r2.dev"
 

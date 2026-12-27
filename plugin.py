@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""R2 Spatial Sync - main plugin class (toolbar + menu registration)."""
+"""Cloud Storage Sync - main plugin class (toolbar + menu registration)."""
 
 import os
 
@@ -11,12 +11,12 @@ except ImportError:
     from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtGui import QIcon
 
-from .dialog import R2SyncDialog
+from .dialog import CloudStorageSyncDialog
 
-MENU = "&R2 Spatial Sync"
+MENU = "&Cloud Storage Sync"
 
 
-class R2SpatialSyncPlugin:
+class CloudStorageSyncPlugin:
 
     def __init__(self, iface):
         self.iface = iface
@@ -45,7 +45,8 @@ class R2SpatialSyncPlugin:
     def run(self):
         # Reuse a single dialog instance; refresh its layer tree each time.
         if self.dialog is None:
-            self.dialog = R2SyncDialog(self.iface, self.iface.mainWindow())
+            self.dialog = CloudStorageSyncDialog(self.iface,
+                                                 self.iface.mainWindow())
         else:
             self.dialog.refresh()
         self.dialog.show()
