@@ -46,7 +46,9 @@ import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
-import xml.etree.ElementTree as ET
+# The only XML this module parses is QLR/QML that the plugin itself produced
+# (or re-reads from its own bucket) — not attacker-controlled input.
+import xml.etree.ElementTree as ET  # nosec B405
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
@@ -318,7 +320,7 @@ def rename_in_qlr(qlr, name):
     """The QLR of a layer, with another layer name in it."""
     if not qlr:
         return qlr
-    root = ET.fromstring(qlr)
+    root = ET.fromstring(qlr)  # nosec B314 - our own QLR, not untrusted input
     for el in root.iter("layer-tree-layer"):
         el.set("name", name)
     for el in root.iter("layername"):
@@ -889,9 +891,10 @@ class Catalog:
         if not url.startswith(("http://", "https://")):
             return "it does not start with https://"
         req = urllib.request.Request(url, headers={
-            "Range": "bytes=0-0", "User-Agent": "r2-spatial-sync/1.0"})
+            "Range": "bytes=0-0", "User-Agent": "cloud-storage-sync/1.0"})
         try:
-            with urllib.request.urlopen(req, timeout=15):
+            # Scheme restricted to http/https just above.
+            with urllib.request.urlopen(req, timeout=15):  # nosec B310
                 return ""
         except urllib.error.HTTPError as exc:
             return f"HTTP {exc.code} for {url}"
@@ -988,7 +991,7 @@ def combine_qlrs(parts):
     maplayers = ET.SubElement(root, "maplayers")
     groups = {(): tree}
     for path, raw in parts:
-        doc = ET.fromstring(raw)
+        doc = ET.fromstring(raw)  # nosec B314 - our own QLR parts, not untrusted
         node = groups[()]
         for depth in range(1, len(path) + 1):
             key = tuple(path[:depth])

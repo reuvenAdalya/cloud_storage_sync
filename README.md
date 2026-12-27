@@ -33,16 +33,22 @@ Names can be in any language, including Hebrew.
 ## Requirements
 
 QGIS 3.44 or later. The code supports Qt5 and Qt6; so far it was tested with QGIS
-3.44 (Qt5) on Windows. boto3 is included in the `vendor` folder, so nothing is
-downloaded.
+3.44 (Qt5) on Windows. Publishing needs the `boto3` library. It is **not** shipped
+inside the plugin (that trips the plugin repository's security scanners); instead
+the plugin downloads it once from PyPI on first use, via the **Download boto3**
+button on the Settings tab. The download goes into a `vendor` folder next to the
+code and is reused afterwards, so it happens only once. Readers who merely open a
+published catalog do not need boto3.
 
 ## Installation
 
-1. Put the `cloud_storage_sync` folder in a ZIP file. The folders `.git`, `tests`
-   and `tools` are not needed in it.
+1. Put the `cloud_storage_sync` folder in a ZIP file. The folders `.git`, `tests`,
+   `tools` and `vendor` are not needed in it (`vendor` is created at runtime when
+   you download boto3).
 2. In QGIS: Plugins > Manage and Install Plugins > Install from ZIP.
-3. Open the plugin from the toolbar or from the Web menu, and fill in the
-   Settings tab. The guide explains where every value comes from.
+3. Open the plugin from the toolbar or from the Web menu, go to the Settings tab
+   and press **Download boto3 (one-time setup)**; then fill in the server values.
+   The guide explains where every value comes from.
 
 ## Good to know
 

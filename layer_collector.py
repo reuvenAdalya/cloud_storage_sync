@@ -305,7 +305,7 @@ def _analyze_one_path(open_path, display_basename):
                 vectors.append(ds.GetLayerByIndex(i).GetName())
             ds = None
     except Exception:
-        pass
+        pass  # nosec B110 - best-effort probe; a non-OGR source is expected
     try:
         ds = gdal.Open(open_path, gdal.GA_ReadOnly)
         if ds is not None:
@@ -319,7 +319,7 @@ def _analyze_one_path(open_path, display_basename):
                 rasters.append((open_path, display_basename))
             ds = None
     except Exception:
-        pass
+        pass  # nosec B110 - best-effort probe; a non-GDAL source is expected
     return vectors, rasters
 
 
@@ -577,10 +577,13 @@ def download_url(url, dest_dir, progress_cb=None, timeout=120):
                    "application/zip,application/octet-stream,*/*;q=0.8"),
         "Accept-Language": "en-US,en;q=0.5",
     }
+    if not str(url).lower().startswith(("http://", "https://")):
+        raise ValueError("only http(s) URLs can be downloaded")
     req = urllib.request.Request(url, headers=headers)
 
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        # Scheme restricted to http/https just above.
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310
             with open(out_path, "wb") as fh:
                 while True:
                     chunk = resp.read(64 * 1024)

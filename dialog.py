@@ -6,13 +6,14 @@ import os
 from qgis.PyQt.QtCore import Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QDesktopServices
 from qgis.PyQt.QtWidgets import (
-    QCheckBox, QDialog, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-    QMessageBox, QPushButton, QSplitter, QTabWidget, QTextBrowser, QToolButton,
-    QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QDialog, QFrame, QGridLayout, QGroupBox,
+    QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton,
+    QSplitter, QTabWidget, QTextBrowser, QToolButton, QVBoxLayout, QWidget,
 )
 
 from . import help_text
 from . import r2_client
+from . import vendor_bootstrap
 from .catalog_tab import CatalogTab
 from .r2_settings import R2Settings
 
@@ -41,6 +42,8 @@ class CloudStorageSyncDialog(QDialog):
         self._fit_to_screen()
         self.b_help.setChecked(self.settings.flag("help_visible"))
         self._show_help(self.b_help.isChecked())
+        self._update_boto3_status()
+        self._apply_boto3_gate()
 
     # ------------------------------------------------------------------ #
     #  help panel
@@ -205,12 +208,43 @@ class CloudStorageSyncDialog(QDialog):
         line = QFrame()
         line.setFrameShape(QFrame.Shape.HLine)
         lay.addWidget(line)
-        ready = r2_client.boto3_available()
-        status = QLabel("✓ The bundled boto3 library is ready." if ready
-                        else "✗ The boto3 library that ships with the "
-                        "plugin could not be loaded. Reinstall the plugin.")
-        status.setStyleSheet("color:#0a0;" if ready else "color:#b00020;")
-        lay.addWidget(status)
+
+        box = QGroupBox("boto3 library (required)")
+        inner = QVBoxLayout(box)
+        info = QLabel(
+            "This plugin needs the boto3 library to talk to the bucket. Because "
+            "pip is often blocked inside QGIS, the plugin downloads boto3's "
+            "pure-Python wheels straight from PyPI (one-time, ~15 MB). An "
+            "internet connection is needed only for this one-time download.\n\n"
+            "While the download runs the QGIS window may look frozen — please "
+            "wait for it to finish.")
+        info.setWordWrap(True)
+        info.setStyleSheet("color:#666;")
+        inner.addWidget(info)
+
+        self.boto3_lbl = QLabel()
+        self.boto3_lbl.setWordWrap(True)
+        inner.addWidget(self.boto3_lbl)
+
+        btns = QHBoxLayout()
+        self.b_install_boto3 = QPushButton("Download boto3 (one-time setup)")
+        self.b_install_boto3.setAutoDefault(False)
+        self.b_install_boto3.clicked.connect(lambda _=False: self._install_boto3())
+        self.b_reinstall_boto3 = QPushButton("Reinstall / clear cache")
+        self.b_reinstall_boto3.setAutoDefault(False)
+        self.b_reinstall_boto3.clicked.connect(
+            lambda _=False: self._reinstall_boto3())
+        btns.addWidget(self.b_install_boto3)
+        btns.addWidget(self.b_reinstall_boto3)
+        inner.addLayout(btns)
+
+        self.boto3_progress = QProgressBar()
+        self.boto3_progress.setRange(0, 100)
+        self.boto3_progress.setValue(0)
+        self.boto3_progress.setVisible(False)
+        inner.addWidget(self.boto3_progress)
+        lay.addWidget(box)
+
         lay.addStretch(1)
         return page
 
@@ -240,3 +274,103 @@ class CloudStorageSyncDialog(QDialog):
             return
         QMessageBox.information(
             self, "Success", f"The bucket '{bucket}' can be reached.")
+
+    # ------------------------------------------------------------------ #
+    #  boto3 one-time install (downloaded at runtime, not shipped)
+    # ------------------------------------------------------------------ #
+    def _apply_boto3_gate(self):
+        """The Catalog tab only works once boto3 is available."""
+        ready = r2_client.boto3_available()
+        idx = self.tabs.indexOf(self.catalog_tab)
+        self.tabs.setTabEnabled(idx, ready)
+        if ready:
+            self.tabs.setTabToolTip(idx, "")
+            return
+        self.tabs.setTabToolTip(idx, "Download boto3 on the Settings tab first.")
+        # land the user on Settings, where the download button lives
+        for i in range(self.tabs.count()):
+            if i != idx:
+                self.tabs.setCurrentIndex(i)
+                break
+
+    def _update_boto3_status(self):
+        ready = r2_client.boto3_available()
+        if ready:
+            self.boto3_lbl.setText("\u2713 boto3 is ready.")
+            self.boto3_lbl.setStyleSheet("color:#0a0;")
+            self.b_install_boto3.setText("boto3 is installed")
+            self.b_install_boto3.setEnabled(False)
+        else:
+            self.boto3_lbl.setText(
+                "\u2717 boto3 is not installed yet. Click the button below to "
+                "fetch it from PyPI (one-time, ~15 MB).")
+            self.boto3_lbl.setStyleSheet("color:#b00020;")
+            self.b_install_boto3.setText("Download boto3 (one-time setup)")
+            self.b_install_boto3.setEnabled(True)
+
+    def _install_boto3(self):
+        """Run the bootstrap downloader, showing live progress in the dialog."""
+        self.b_install_boto3.setEnabled(False)
+        self.b_reinstall_boto3.setEnabled(False)
+        self.boto3_progress.setVisible(True)
+        self.boto3_progress.setValue(0)
+        QApplication.processEvents()
+
+        def progress(text, fraction):
+            self.boto3_lbl.setText(text)
+            if fraction is not None:
+                self.boto3_progress.setValue(int(fraction * 100))
+            QApplication.processEvents()
+
+        try:
+            ok, out = vendor_bootstrap.install_vendor(progress=progress)
+        except Exception as exc:
+            ok, out = False, [f"Unexpected error: {exc}"]
+        if ok:
+            vendor_bootstrap.ensure_loaded()
+
+        self.boto3_progress.setVisible(False)
+        self.b_reinstall_boto3.setEnabled(True)
+        self._update_boto3_status()
+        self._apply_boto3_gate()
+
+        detail = "\n".join(out) if isinstance(out, list) else str(out)
+        if ok:
+            self.catalog_tab.reload()
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Information)
+            box.setWindowTitle("boto3 ready")
+            box.setText("boto3 was downloaded and is ready. The Catalog tab is "
+                        "now enabled.")
+            box.setDetailedText(detail)
+            box.exec()
+        else:
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Critical)
+            box.setWindowTitle("Download failed")
+            box.setText(
+                "Could not download boto3 from PyPI.\n\n"
+                "Most likely causes:\n"
+                "  - no internet connection from this machine\n"
+                "  - PyPI is blocked by a firewall or proxy\n\n"
+                "See the details below, then try 'Reinstall / clear cache'.")
+            box.setDetailedText(detail)
+            box.exec()
+
+    def _reinstall_boto3(self):
+        """Wipe the vendor folder and re-trigger the download."""
+        ans = QMessageBox.question(
+            self, "Reinstall boto3",
+            "This will delete the plugin's downloaded boto3 and fetch it again "
+            "from PyPI. Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes)
+        if ans != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            vendor_bootstrap.clear_vendor()
+        except Exception as exc:
+            QMessageBox.warning(self, "Could not clear the folder", f"{exc}")
+            return
+        self._update_boto3_status()
+        self._install_boto3()

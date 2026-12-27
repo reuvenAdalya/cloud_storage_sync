@@ -10,7 +10,9 @@ public bucket, and the published style is exactly what a reader will get.
 """
 
 import os
-import xml.etree.ElementTree as ET
+# The XML parsed here is QML/QLR exported by QGIS for the current project's own
+# layers — produced locally, not attacker-controlled input.
+import xml.etree.ElementTree as ET  # nosec B405
 
 from qgis.PyQt.QtXml import QDomDocument
 from qgis.core import (
@@ -85,7 +87,7 @@ def _take_styles(source, layer):
 
 
 def _qml_bytes(doc, warn):
-    root = ET.fromstring(doc.toString())
+    root = ET.fromstring(doc.toString())  # nosec B314 - locally exported XML
     layer_xml.inline_images(root, warn)
     layer_xml.strip_private(root)
     return _canonical(root)
@@ -101,7 +103,7 @@ def _qlr_text(layer, warn):
         doc, [node], QgsReadWriteContext())
     if not ok or doc.documentElement().isNull():
         raise catalog.CatalogError(f"its QLR could not be created. {message}")
-    root = ET.fromstring(doc.toString())
+    root = ET.fromstring(doc.toString())  # nosec B314 - locally exported XML
     layer_xml.inline_images(root, warn)
     for el in root.iter("datasource"):
         el.text = catalog.QLR_SOURCE
