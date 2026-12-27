@@ -216,8 +216,14 @@
     choose the ZIP file of the plugin and press
     <span class="ui">Install Plugin</span>.</p>
     <p>The plugin gets a toolbar button and an entry in the
-    <span class="path">Web</span> menu. Everything it needs is included, so
-    nothing else has to be installed or downloaded.</p>
+    <span class="path">Web</span> menu.</p>
+    <p>Before the first use, open the <span class="ui">Settings</span> tab and press
+    <span class="ui">Download boto3 (one-time setup)</span>. This is the library that
+    talks to the bucket, and it is downloaded from PyPI, the official Python
+    package site. It takes about a minute, and QGIS may look frozen meanwhile.
+    The <span class="ui">Catalog</span> tab opens when it is done.</p>
+    <p>Only the computer that publishes needs this. Readers of the catalog need
+    only QGIS.</p>
   </div>
 </section>
 
@@ -505,6 +511,7 @@ https://example.com/parks.geojson</pre></div></div>
   <div class="step-body">
     <div class="rows">
       <div class="row"><div>The public URL does not work</div><div>Check that the address belongs to this bucket and that public access is enabled (<a href="#public">chapter I, step 5</a>). If you publish with a wrong address, the published links will be broken.</div></div>
+      <div class="row"><div>The Catalog tab is disabled, or boto3 could not be downloaded</div><div>Press <span class="ui">Download boto3</span> in the <span class="ui">Settings</span> tab (<a href="#install">part 1</a>). If the download fails, the computer has no internet connection or the network blocks <code>pypi.org</code> and <code>files.pythonhosted.org</code>. Ask your IT department to allow both.</div></div>
       <div class="row"><div>The bucket could not be read</div><div>Check the settings with <span class="ui">Test connection</span>. The usual causes are a wrong endpoint, a token of another bucket, or a token that was deleted.</div></div>
       <div class="row"><div>Hebrew or other text is garbled</div><div>
         <p>The plugin publishes the text as the attribute table in QGIS shows it. If it looks wrong there, open <span class="path">Layer Properties &gt; Source</span>, choose the right data source encoding (for old Hebrew files usually <code>windows-1255</code>), and publish again.</p>

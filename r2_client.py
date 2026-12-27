@@ -4,8 +4,8 @@
 This module is intentionally free of any Qt / QGIS imports so it can run
 safely inside a background worker thread (QgsTask).
 
-boto3 is not part of QGIS, so a pinned, trimmed copy ships inside the plugin's
-vendor folder (see vendor_bootstrap.py). Nothing is downloaded at run time.
+boto3 is not part of QGIS. The user downloads it once from the Settings tab into
+the plugin's vendor folder (see vendor_bootstrap.py); nothing here downloads it.
 """
 
 import os
@@ -14,7 +14,7 @@ import time
 from . import vendor_bootstrap
 
 
-# Try to make boto3 importable on module load (cheap if already vendored).
+# Make boto3 importable, if it was already downloaded.
 vendor_bootstrap.ensure_loaded()
 
 

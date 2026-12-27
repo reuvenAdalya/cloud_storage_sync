@@ -208,8 +208,13 @@
     בוחרים את קובץ ה‑ZIP של הפלאגין ולוחצים על
     <span class="ui">Install Plugin</span>.</p>
     <p>לפלאגין יש כפתור בסרגל הכלים ושורה בתפריט
-    <span class="path">Web</span>. כל מה שהוא צריך כלול בו, ואין צורך להתקין או
-    להוריד משהו נוסף.</p>
+    <span class="path">Web</span>.</p>
+    <p>לפני השימוש הראשון פותחים את הלשונית <span class="ui">Settings</span> ולוחצים על
+    <span class="ui">Download boto3 (one-time setup)</span>. זו הספרייה שמתקשרת עם
+    הדלי, והיא יורדת מ‑PyPI, אתר החבילות הרשמי של Python. ההורדה נמשכת בערך דקה,
+    ובזמן הזה QGIS עלול להיראות תקוע. בסיומה נפתחת הלשונית
+    <span class="ui">Catalog</span>.</p>
+    <p>זה נחוץ רק במחשב שמפרסם. לקוראים של הקטלוג מספיק QGIS.</p>
   </div>
 </section>
 
@@ -491,6 +496,7 @@ https://example.com/parks.geojson</pre></div></div>
   <div class="step-body">
     <div class="rows">
       <div class="row"><div><bdi>The public URL does not work</bdi></div><div>בודקים שהכתובת שייכת לדלי הזה ושהגישה הציבורית פתוחה (<a href="#public">פרק א, שלב 5</a>). אם מפרסמים עם כתובת שגויה, הקישורים שיתפרסמו יהיו שבורים.</div></div>
+      <div class="row"><div>הלשונית <bdi>Catalog</bdi> כבויה, או שההורדה של <bdi>boto3</bdi> נכשלה</div><div>לוחצים על <span class="ui">Download boto3</span> בלשונית <span class="ui">Settings</span> (<a href="#install">חלק 1</a>). אם ההורדה נכשלת, אין חיבור לאינטרנט או שהרשת חוסמת את <code>pypi.org</code> ואת <code>files.pythonhosted.org</code>. מבקשים ממנהלי הרשת לפתוח את שתי הכתובות.</div></div>
       <div class="row"><div><bdi>The bucket could not be read</bdi></div><div>בודקים את ההגדרות עם <span class="ui">Test connection</span>. הסיבות הרגילות: <bdi>endpoint</bdi> שגוי, מפתח של דלי אחר, או מפתח שנמחק.</div></div>
       <div class="row"><div>העברית משובשת</div><div>
         <p>הפלאגין מפרסם את הטקסט כמו שהוא מופיע בטבלת המאפיינים ב‑QGIS. אם הוא משובש שם, פותחים את <span class="path">Layer Properties &gt; Source</span>, בוחרים את קידוד הנתונים הנכון (בקבצים עבריים ישנים בדרך כלל <code>windows-1255</code>), ומפרסמים שוב.</p>

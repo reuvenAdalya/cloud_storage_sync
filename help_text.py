@@ -77,6 +77,8 @@ again.</li>
 SETTINGS = """
 <h3>Settings</h3>
 <ul>
+<li><b>Download boto3</b>: needed once, before the first use. The Catalog tab
+opens when it is done.</li>
 <li><b>R2_ENDPOINT</b>: https://&lt;account-id&gt;.r2.cloudflarestorage.com,
 from Cloudflare &rarr; R2.</li>
 <li><b>AWS_ACCESS_KEY_ID</b> and <b>AWS_SECRET_ACCESS_KEY</b>: an R2 API token

@@ -230,7 +230,7 @@ class CloudStorageSyncDialog(QDialog):
         self.b_install_boto3 = QPushButton("Download boto3 (one-time setup)")
         self.b_install_boto3.setAutoDefault(False)
         self.b_install_boto3.clicked.connect(lambda _=False: self._install_boto3())
-        self.b_reinstall_boto3 = QPushButton("Reinstall / clear cache")
+        self.b_reinstall_boto3 = QPushButton("Download again")
         self.b_reinstall_boto3.setAutoDefault(False)
         self.b_reinstall_boto3.clicked.connect(
             lambda _=False: self._reinstall_boto3())
@@ -322,6 +322,7 @@ class CloudStorageSyncDialog(QDialog):
                 self.boto3_progress.setValue(int(fraction * 100))
             QApplication.processEvents()
 
+        was_loaded = r2_client.boto3_available()
         try:
             ok, out = vendor_bootstrap.install_vendor(progress=progress)
         except Exception as exc:
@@ -340,7 +341,9 @@ class CloudStorageSyncDialog(QDialog):
             box = QMessageBox(self)
             box.setIcon(QMessageBox.Icon.Information)
             box.setWindowTitle("boto3 ready")
-            box.setText("boto3 was downloaded and is ready. The Catalog tab is "
+            box.setText("boto3 was downloaded again. Restart QGIS to use the new "
+                        "copy." if was_loaded else
+                        "boto3 was downloaded and is ready. The Catalog tab is "
                         "now enabled.")
             box.setDetailedText(detail)
             box.exec()
@@ -353,24 +356,18 @@ class CloudStorageSyncDialog(QDialog):
                 "Most likely causes:\n"
                 "  - no internet connection from this machine\n"
                 "  - PyPI is blocked by a firewall or proxy\n\n"
-                "See the details below, then try 'Reinstall / clear cache'.")
+                "Nothing was changed. See the details below, then try again.")
             box.setDetailedText(detail)
             box.exec()
 
     def _reinstall_boto3(self):
-        """Wipe the vendor folder and re-trigger the download."""
+        """Download again; the present copy stays if that fails."""
         ans = QMessageBox.question(
-            self, "Reinstall boto3",
-            "This will delete the plugin's downloaded boto3 and fetch it again "
-            "from PyPI. Continue?",
+            self, "Download boto3 again",
+            "Download boto3 again from PyPI? The present copy is replaced only "
+            "if the download succeeds.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes)
         if ans != QMessageBox.StandardButton.Yes:
             return
-        try:
-            vendor_bootstrap.clear_vendor()
-        except Exception as exc:
-            QMessageBox.warning(self, "Could not clear the folder", f"{exc}")
-            return
-        self._update_boto3_status()
         self._install_boto3()

@@ -37,7 +37,8 @@ QGIS 3.44 or later. The code supports Qt5 and Qt6; so far it was tested with QGI
 inside the plugin (that trips the plugin repository's security scanners); instead
 the plugin downloads it once from PyPI on first use, via the **Download boto3**
 button on the Settings tab. The download goes into a `vendor` folder next to the
-code and is reused afterwards, so it happens only once. Readers who merely open a
+code and is reused afterwards, so it happens only once. Only the exact versions
+in `vendor-requirements.txt` are accepted, and their SHA-256 is checked. Readers who merely open a
 published catalog do not need boto3.
 
 ## Installation
@@ -80,7 +81,8 @@ use) or `.csv` (attribute table only, geometry dropped). Rasters are `.tif`.
 | `dialog.py`, `catalog_tab.py`, `layer_picker.py`, `published_tree.py`, `project_switch.py`, `urls_dialog.py`, `help_text.py` | The window |
 | `tasks.py` | Background work |
 | `docs/` | The guide, in two languages |
-| `tools/build_vendor.py` | Rebuilds `vendor` from pinned versions |
+| `vendor_bootstrap.py`, `vendor-requirements.txt` | The one-time download of boto3: the code, and the exact versions with their SHA-256 |
+| `tools/build_vendor.py` | Prints the hashes after a version change, and builds a `vendor` folder |
 
 The tests need no server and no QGIS window. Run them from the folder that
 contains `cloud_storage_sync`, with the Python of QGIS:
@@ -88,4 +90,5 @@ contains `cloud_storage_sync`, with the Python of QGIS:
 ```
 python cloud_storage_sync/tests/test_catalog.py
 python cloud_storage_sync/tests/test_layer_xml.py
+python cloud_storage_sync/tests/test_vendor_bootstrap.py
 ```

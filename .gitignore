@@ -4,6 +4,9 @@
 __pycache__/
 *.py[cod]
 
+# Unfinished boto3 download
+vendor_tmp_*/
+
 # OS / editor cruft
 .DS_Store
 Thumbs.db

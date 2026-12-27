@@ -1,250 +1,180 @@
 # -*- coding: utf-8 -*-
-"""Bootstrap loader for boto3 and its dependencies.
+"""Download boto3 once, and make it importable.
 
-QGIS Python environments — especially OSGeo4W on Windows — are notoriously
-hostile to ``pip install`` (permission issues, broken ensurepip, the launcher
-binary being confused with the interpreter, etc.). To make the plugin work for
-every user out of the box, we don't use pip at all. Instead we download the
-official pure-Python wheels from PyPI ourselves with only the standard library
-(``urllib``, ``json``, ``zipfile``), unpack them next to the plugin code, and
-prepend that folder to ``sys.path``.
+QGIS does not include boto3, pip is unreliable inside QGIS, and the plugin
+repository does not accept a bundled copy. So the Settings tab downloads the
+official wheels from PyPI with the standard library only, into the ``vendor``
+folder next to this module.
 
-The download happens once, from the Settings tab, on first use. After that the
-vendor folder lives inside the user's QGIS profile and is reused on every launch.
-boto3 is NOT shipped inside the plugin package (it would trip the plugin
-repository's security scanners); it is fetched here at runtime instead.
-
-Wheels used:
-    boto3, botocore, s3transfer, jmespath, python-dateutil, urllib3, six
-
-These are all pure-Python (no compiled extensions), so a single "py3-none-any"
-wheel works on every OS.
+vendor-requirements.txt lists the exact versions and their SHA-256. A file that
+does not match is refused, and the previous vendor folder is replaced only after
+everything was downloaded, checked and unpacked.
 """
 
+import hashlib
+import importlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
-import urllib.error
+import time
 import urllib.request
 import zipfile
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+REQUIREMENTS = os.path.join(HERE, "vendor-requirements.txt")
+PYPI = "https://pypi.org/pypi/{name}/{version}/json"
 
-# Packages required for boto3 to run. We don't pin to a single version — at
-# install time we query PyPI for the latest pure-python wheel that matches our
-# running Python interpreter.
-REQUIRED = (
-    "boto3",
-    "botocore",
-    "s3transfer",
-    "jmespath",
-    "python-dateutil",
-    "urllib3",
-    "six",
-)
-
-PYPI_INDEX = "https://pypi.org/pypi/{name}/json"
+# botocore carries the API descriptions of some 430 AWS services; only S3 is
+# used. Loose files in botocore/data always stay.
+KEEP_SERVICES = {"s3"}
+DROP = ("boto3/data", "boto3/examples",
+        "botocore/data/s3/2006-03-01/examples-1.json")
 
 
 def vendor_dir():
     """Return the absolute path to the vendor folder next to this module."""
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor")
-
-
-def is_bootstrapped() -> bool:
-    """Quick check — is the vendor folder populated and importable?"""
-    vd = vendor_dir()
-    if not os.path.isdir(vd):
-        return False
-    # presence of the boto3 package marker is enough as a smoke test
-    return os.path.isdir(os.path.join(vd, "boto3"))
+    return os.path.join(HERE, "vendor")
 
 
 def activate():
     """Prepend the vendor folder to sys.path so ``import boto3`` succeeds."""
     vd = vendor_dir()
-    if vd and os.path.isdir(vd) and vd not in sys.path:
+    if os.path.isdir(vd) and vd not in sys.path:
         sys.path.insert(0, vd)
+    importlib.invalidate_caches()
 
 
 def ensure_loaded() -> bool:
-    """Make boto3 importable if possible. Returns True iff successful.
-
-    The call is cheap when boto3 is already importable (no work).
-    """
+    """Make boto3 importable if possible (never downloads). True if it is."""
+    activate()
     try:
         import boto3  # noqa: F401
         return True
     except Exception:
-        pass  # nosec B110 - not yet installed; fall through to the vendor path
-
-    if is_bootstrapped():
-        activate()
-        try:
-            import boto3  # noqa: F401
-            return True
-        except Exception:
-            return False
-
-    return False
+        return False
 
 
 # --------------------------------------------------------------------------
-# Downloading wheels from PyPI without pip
+# download
 # --------------------------------------------------------------------------
-def _python_tag() -> str:
-    """E.g. 'py3' or 'cp311' — used to filter compatible wheels."""
-    return f"cp{sys.version_info.major}{sys.version_info.minor}"
+def requirements():
+    """[(name, version, sha256)] of vendor-requirements.txt."""
+    out = []
+    with open(REQUIREMENTS, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            m = re.fullmatch(r"(\S+)==(\S+)\s+--hash=sha256:([0-9a-f]{64})", line)
+            if not m:
+                raise ValueError(f"bad line in vendor-requirements.txt: {line}")
+            out.append(m.groups())
+    return out
 
 
-def _http_get(url, timeout=60):
-    """Fetch an https URL with a friendly user-agent. Returns response bytes."""
-    if not str(url).lower().startswith("https://"):
-        raise ValueError("refusing to fetch a non-https URL")
+def _http_get(url, timeout=120):
+    if not url.lower().startswith("https://"):
+        raise ValueError(f"not an https address: {url}")
     req = urllib.request.Request(
         url, headers={"User-Agent": "cloud-storage-sync-qgis/1.0"})
-    # Only https is allowed (checked above), so no file:/custom-scheme risk.
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310
+    with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310 - https only
         return resp.read()
 
 
-def _pick_wheel(pypi_data) -> str:
-    """Choose the best (pure-python or compatible) wheel URL for this Python.
-
-    Strategy:
-      1. Prefer the wheel that explicitly targets our cpXX tag and 'any' platform.
-      2. Otherwise prefer a 'py3-none-any' wheel (works on every interpreter).
-      3. Otherwise fall back to anything matching 'none-any'.
-    """
-    py_tag = _python_tag()
-    releases = pypi_data.get("urls") or []
-
-    bucket_exact = []     # cp3xx-...-any
-    bucket_py3 = []       # py3-none-any
-    bucket_none_any = []  # *-none-any
-
-    for r in releases:
-        if r.get("packagetype") != "bdist_wheel":
-            continue
-        fname = r.get("filename", "")
-        if not fname.endswith(".whl"):
-            continue
-        # wheel filename format: name-ver(-build)?-pytag-abitag-plat.whl
-        parts = fname[:-4].split("-")
-        if len(parts) < 5:
-            continue
-        plat = parts[-1]
-        abi = parts[-2]
-        pyt = parts[-3]
-        url = r.get("url", "")
-        if plat != "any" or not url.lower().startswith("https://"):
-            continue
-        if pyt == py_tag:
-            bucket_exact.append(url)
-        elif pyt == "py3" and abi == "none":
-            bucket_py3.append(url)
-        elif abi == "none":
-            bucket_none_any.append(url)
-
-    for bucket in (bucket_exact, bucket_py3, bucket_none_any):
-        if bucket:
-            return bucket[0]
-    return ""
+def fetch_wheel(name, version):
+    """(file name, content) of the pure-Python wheel of one exact version."""
+    data = json.loads(_http_get(PYPI.format(name=name, version=version)))
+    for item in data["urls"]:
+        if item["filename"].endswith("-none-any.whl"):
+            return item["filename"], _http_get(item["url"])
+    raise ValueError(f"{name} {version}: no pure-Python wheel on PyPI")
 
 
-def _safe_extract(zf, dest_dir):
-    """Unzip, refusing any member that would escape dest_dir (zip-slip guard)."""
-    dest = os.path.abspath(dest_dir)
-    for member in zf.namelist():
-        target = os.path.abspath(os.path.join(dest, member))
-        if target != dest and not target.startswith(dest + os.sep):
-            raise ValueError(f"unsafe path in wheel: {member}")
-    zf.extractall(dest)  # nosec B202 - every member validated just above
+def _unpack(raw, dest):
+    dest = os.path.abspath(dest)
+    with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+        for member in zf.namelist():
+            target = os.path.abspath(os.path.join(dest, member))
+            if not target.startswith(dest + os.sep):
+                raise ValueError(f"unsafe path in wheel: {member}")
+        zf.extractall(dest)
 
 
-def _unpack_wheel_to(dest_dir, wheel_bytes):
-    """Unzip a .whl into dest_dir (wheels are zip archives)."""
-    with zipfile.ZipFile(io.BytesIO(wheel_bytes)) as zf:
-        _safe_extract(zf, dest_dir)
+def _prune(folder):
+    data = os.path.join(folder, "botocore", "data")
+    for name in os.listdir(data) if os.path.isdir(data) else ():
+        path = os.path.join(data, name)
+        if os.path.isdir(path) and name not in KEEP_SERVICES:
+            shutil.rmtree(path)
+    for rel in DROP:
+        path = os.path.join(folder, *rel.split("/"))
+        if os.path.isdir(path):
+            shutil.rmtree(path)
+        elif os.path.exists(path):
+            os.remove(path)
+
+
+def build(dest, emit=lambda text, fraction=None: None):
+    """Download, check and unpack everything into the folder dest."""
+    reqs = requirements()
+    for i, (name, version, expected) in enumerate(reqs):
+        emit(f"Downloading {name} {version}...", i / len(reqs))
+        filename, raw = fetch_wheel(name, version)
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest != expected:
+            raise ValueError(f"{filename}: SHA-256 mismatch, the file was refused"
+                             f"\n  got      {digest}\n  expected {expected}")
+        _unpack(raw, dest)
+        emit(f"  {filename}: checked and unpacked", (i + 1) / len(reqs))
+    _prune(dest)
+
+
+def _rename(src, dst):
+    """os.rename, patient with a virus scanner that still reads new files."""
+    for wait in (0.2, 0.5, 1, 2):
+        try:
+            return os.rename(src, dst)
+        except PermissionError:
+            time.sleep(wait)
+    os.rename(src, dst)
 
 
 def install_vendor(progress=None):
-    """Download all required wheels into the vendor folder.
+    """Download boto3 into the vendor folder. Returns (success, log lines).
 
-    progress: optional callable ``progress(stage_text, fraction)`` for the UI
-              (fraction is in [0..1] or None when indeterminate).
-
-    Returns (success: bool, log_lines: list[str]).
+    progress(text, fraction) is called for the UI; fraction may be None.
+    When anything fails, the previous vendor folder is still in place.
     """
     log = []
 
-    def emit(text, frac=None):
+    def emit(text, fraction=None):
         log.append(text)
         if progress is not None:
-            try:
-                progress(text, frac)
-            except Exception:
-                pass  # nosec B110 - UI progress is best-effort, never fatal
+            progress(text, fraction)
 
     vd = vendor_dir()
-    # Stage into a temp folder, only swap on success — leaves any previous
-    # working vendor folder intact if the download fails halfway.
-    tmp = tempfile.mkdtemp(prefix="cloudsync_vendor_")
+    # Next to the vendor folder, so that the swap is only two renames.
+    tmp = tempfile.mkdtemp(prefix="vendor_tmp_", dir=os.path.dirname(vd))
     try:
-        total = len(REQUIRED)
-        for idx, pkg in enumerate(REQUIRED, start=1):
-            base_frac = (idx - 1) / total
-            emit(f"Resolving {pkg} on PyPI...", base_frac)
-            try:
-                meta_bytes = _http_get(PYPI_INDEX.format(name=pkg))
-            except (urllib.error.URLError, ValueError) as exc:
-                emit(f"  network error fetching {pkg}: {exc}", None)
-                return False, log
-            try:
-                data = json.loads(meta_bytes.decode("utf-8"))
-            except Exception as exc:
-                emit(f"  bad metadata for {pkg}: {exc}", None)
-                return False, log
-
-            url = _pick_wheel(data)
-            if not url:
-                emit(f"  no compatible pure-python wheel found for {pkg}", None)
-                return False, log
-
-            emit(f"  downloading {os.path.basename(url)}",
-                 base_frac + 0.5 / total)
-            try:
-                wheel_bytes = _http_get(url, timeout=180)
-            except (urllib.error.URLError, ValueError) as exc:
-                emit(f"  download failed for {pkg}: {exc}", None)
-                return False, log
-
-            try:
-                _unpack_wheel_to(tmp, wheel_bytes)
-            except Exception as exc:
-                emit(f"  unpacking failed for {pkg}: {exc}", None)
-                return False, log
-
-            emit(f"  installed {pkg} (from {os.path.basename(url)})",
-                 idx / total)
-
-        # Swap the staged folder into place.
+        new, old = os.path.join(tmp, "new"), os.path.join(tmp, "old")
+        os.mkdir(new)
+        build(new, emit)
         if os.path.isdir(vd):
-            shutil.rmtree(vd, ignore_errors=True)
-        shutil.move(tmp, vd)
-        tmp = None  # don't try to remove again in finally
-
-        emit(f"Vendor folder ready at: {vd}", 1.0)
+            _rename(vd, old)
+        try:
+            _rename(new, vd)
+        except OSError:
+            if os.path.isdir(old):
+                _rename(old, vd)
+            raise
+        emit(f"Ready: {vd}", 1.0)
         return True, log
+    except Exception as exc:
+        emit(f"Failed: {type(exc).__name__}: {exc}")
+        return False, log
     finally:
-        if tmp and os.path.isdir(tmp):
-            shutil.rmtree(tmp, ignore_errors=True)
-
-
-def clear_vendor():
-    """Remove the vendor folder (useful for retrying after a partial install)."""
-    vd = vendor_dir()
-    if os.path.isdir(vd):
-        shutil.rmtree(vd, ignore_errors=True)
+        shutil.rmtree(tmp, ignore_errors=True)
